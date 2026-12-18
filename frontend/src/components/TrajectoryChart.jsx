@@ -1,228 +1,203 @@
-import { useState } from "react";
-
 export function TrajectoryChart({ shipment, assessment }) {
-  const [hoverIdx, setHoverIdx] = useState(null);
-
   if (!shipment || !assessment || !assessment.trajectory?.length) {
     return null;
   }
 
-  const width = 640;
-  const height = 270;
-  const pad = { top: 22, right: 24, bottom: 34, left: 48 };
-  const plotW = width - pad.left - pad.right;
-  const plotH = height - pad.top - pad.bottom;
+  const width = 340;
+  const height = 148;
+  const padTop = 18;
+  const padBottom = 24;
+  const nowX = 88;
+  const endX = 326;
 
   const history = shipment.telemetry_history || [];
-  const forecast = assessment.trajectory;
-
-  const minX = -30;
-  const maxX = forecast[forecast.length - 1].minute;
+  const forecast = assessment.trajectory.filter((pt) => pt.minute <= 60);
+  const validObs = history.filter((r) => r.observed_temp_c !== null);
 
   const allTemps = [
-    shipment.min_temp_c - 1.5,
-    shipment.max_temp_c + 2.5,
+    shipment.min_temp_c,
+    shipment.max_temp_c + 1.5,
     ...forecast.flatMap((pt) => [pt.p10_temp_c, pt.p90_temp_c]),
-    ...history
-      .filter((r) => r.observed_temp_c !== null)
-      .map((r) => r.observed_temp_c),
+    ...validObs.map((r) => r.observed_temp_c),
   ];
   const minY = Math.min(...allTemps);
   const maxY = Math.max(...allTemps);
   const spanY = Math.max(2.0, maxY - minY);
 
-  const sx = (minute) => pad.left + ((minute - minX) / (maxX - minX)) * plotW;
-  const sy = (temp) => pad.top + ((maxY - temp) / spanY) * plotH;
+  const sxHist = (minute) => 8 + ((minute + 30) / 30) * (nowX - 8);
+  const sxFut = (minute) => nowX + (minute / 60) * (endX - nowX);
+  const sy = (temp) =>
+    padTop + ((maxY - temp) / spanY) * (height - padTop - padBottom);
 
-  // Safe thermal band rectangle
-  const safeTop = sy(shipment.max_temp_c);
-  const safeBottom = sy(shipment.min_temp_c);
+  const limitY = Math.min(
+    height - padBottom - 8,
+    Math.max(padTop + 14, sy(shipment.max_temp_c))
+  );
 
-  // Monte Carlo p10..p90 envelope polygon
-  const upperPoints = forecast.map((pt) => `${sx(pt.minute)},${sy(pt.p90_temp_c)}`);
-  const lowerPoints = [...forecast]
-    .reverse()
-    .map((pt) => `${sx(pt.minute)},${sy(pt.p10_temp_c)}`);
-  const envelopePolygon = [...upperPoints, ...lowerPoints].join(" ");
-
-  const medianPath = forecast
-    .map((pt, i) => `${i === 0 ? "M" : "L"}${sx(pt.minute).toFixed(1)},${sy(pt.p50_temp_c).toFixed(1)}`)
+  const obsPoints = validObs
+    .map((pt) => `${sxHist(pt.timestamp_min).toFixed(1)},${sy(pt.observed_temp_c).toFixed(1)}`)
     .join(" ");
 
-  const validObs = history.filter((r) => r.observed_temp_c !== null);
-  const obsPath = validObs
+  const upperPts = forecast.map(
+    (pt) => `${sxFut(pt.minute).toFixed(1)},${sy(pt.p90_temp_c).toFixed(1)}`
+  );
+  const lowerPts = [...forecast]
+    .reverse()
+    .map((pt) => `${sxFut(pt.minute).toFixed(1)},${sy(pt.p10_temp_c).toFixed(1)}`);
+  const bandD =
+    upperPts.length > 1 ? `M${upperPts.join(" L")} L${lowerPts.join(" L")} Z` : "";
+
+  const medianD = forecast
     .map(
-      (pt, i) =>
-        `${i === 0 ? "M" : "L"}${sx(pt.timestamp_min).toFixed(1)},${sy(pt.observed_temp_c).toFixed(1)}`
+      (pt, idx) =>
+        `${idx === 0 ? "M" : "L"}${sxFut(pt.minute).toFixed(1)} ${sy(
+          pt.p50_temp_c
+        ).toFixed(1)}`
     )
     .join(" ");
 
-  const activePoint =
-    hoverIdx !== null && forecast[hoverIdx] ? forecast[hoverIdx] : null;
+  const nowPointY = sy(forecast[0].p50_temp_c);
+  const breachStep = forecast.find((pt) => pt.p50_temp_c >= shipment.max_temp_c);
+  const animKey = `${shipment.shipment_id}-${assessment.breach_probability}-${shipment.sensor_staleness_min}`;
 
   return (
-    <figure className="chart-figure">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="chart-svg"
-        role="img"
-        aria-label={`Monte Carlo temperature trajectory forecast for ${shipment.shipment_id}`}
-        onMouseLeave={() => setHoverIdx(null)}
+    <svg
+      key={animKey}
+      viewBox={`0 0 ${width} ${height}`}
+      width="100%"
+      style={{
+        display: "block",
+        borderRadius: "10px",
+        background: "#090d14",
+        border: "1px solid rgba(255,255,255,0.06)",
+      }}
+      role="img"
+      aria-label={`Temperature forecast relative to the ${shipment.max_temp_c} degree max limit`}
+    >
+      <defs>
+        <linearGradient id="band" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#5EC8FF" stopOpacity="0.2" />
+          <stop offset="100%" stopColor="#FF5C5C" stopOpacity="0.3" />
+        </linearGradient>
+        <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#9FDCFF" />
+          <stop offset="100%" stopColor="#FF8F8F" />
+        </linearGradient>
+      </defs>
+
+      <rect
+        x="0"
+        y={limitY}
+        width={width}
+        height={Math.max(8, height - limitY)}
+        fill="rgba(61,220,151,0.05)"
+      />
+      <line
+        x1="0"
+        y1={limitY}
+        x2={width}
+        y2={limitY}
+        stroke="#FF6B6B"
+        strokeOpacity="0.7"
+        strokeDasharray="4 4"
+      />
+      <text
+        x="8"
+        y={Math.max(12, limitY - 6)}
+        fontFamily="JetBrains Mono, monospace"
+        fontSize="10.5"
+        fill="#FF9494"
       >
-        {/* Safe operating zone */}
-        <rect
-          x={pad.left}
-          y={safeTop}
-          width={plotW}
-          height={Math.max(2, safeBottom - safeTop)}
-          fill="rgba(16, 185, 129, 0.12)"
-        />
-        <line
-          x1={pad.left}
-          x2={width - pad.right}
-          y1={safeTop}
-          y2={safeTop}
-          stroke="#ef4444"
-          strokeDasharray="5 4"
-          strokeWidth="1.4"
-        />
-        <line
-          x1={pad.left}
-          x2={width - pad.right}
-          y1={safeBottom}
-          y2={safeBottom}
-          stroke="#38bdf8"
-          strokeDasharray="5 4"
-          strokeWidth="1.2"
-        />
+        Max safe limit: {shipment.max_temp_c}°C
+      </text>
 
-        {/* Now marker at t=0 */}
-        <line
-          x1={sx(0)}
-          x2={sx(0)}
-          y1={pad.top}
-          y2={height - pad.bottom}
-          stroke="#94a3b8"
-          strokeDasharray="3 3"
-          strokeWidth="1"
+      {bandD && <path d={bandD} fill="url(#band)" />}
+
+      {validObs.length >= 2 && (
+        <polyline
+          points={obsPoints}
+          fill="none"
+          stroke="#C6CEDB"
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+          strokeLinecap="round"
         />
-        <text x={sx(0) + 4} y={pad.top + 12} fill="#94a3b8" fontSize="10">
-          NOW (t=0)
-        </text>
+      )}
 
-        {/* Threshold labels */}
-        <text x={pad.left + 4} y={Math.max(pad.top + 10, safeTop - 4)} fill="#fca5a5" fontSize="10">
-          Max {shipment.max_temp_c}°C
-        </text>
-        <text x={pad.left + 4} y={Math.min(height - pad.bottom - 4, safeBottom + 11)} fill="#7dd3fc" fontSize="10">
-          Min {shipment.min_temp_c}°C
-        </text>
+      {medianD && (
+        <path
+          className="draw"
+          d={medianD}
+          fill="none"
+          stroke="url(#line)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+      )}
 
-        {/* Uncertainty envelope p10-p90 */}
-        <polygon points={envelopePolygon} fill="rgba(56, 189, 248, 0.22)" />
+      <line
+        x1={nowX}
+        y1="14"
+        x2={nowX}
+        y2={height - 24}
+        stroke="rgba(255,255,255,0.3)"
+        strokeDasharray="3 4"
+      />
+      <text
+        x={nowX + 6}
+        y="22"
+        fontFamily="JetBrains Mono, monospace"
+        fontSize="10.5"
+        fill="#C6CEDB"
+      >
+        Now
+      </text>
 
-        {/* Observed history */}
-        {validObs.length >= 2 && (
-          <path d={obsPath} fill="none" stroke="#e2e8f0" strokeWidth="1.8" />
-        )}
-        {validObs.map((pt) => (
+      <circle cx={nowX} cy={nowPointY} r="4" fill="#fff" />
+
+      {breachStep && (
+        <>
+          <circle cx={sxFut(breachStep.minute)} cy={limitY} r="4.5" fill="#FF5C5C" />
           <circle
-            key={pt.timestamp_min}
-            cx={sx(pt.timestamp_min)}
-            cy={sy(pt.observed_temp_c)}
-            r="3.2"
-            fill="#f8fafc"
-            stroke="#0f172a"
-            strokeWidth="1"
+            cx={sxFut(breachStep.minute)}
+            cy={limitY}
+            r="4.5"
+            fill="none"
+            stroke="#FF5C5C"
+            className="pulse"
           />
-        ))}
+        </>
+      )}
 
-        {/* Median p50 forecast */}
-        <path d={medianPath} fill="none" stroke="#38bdf8" strokeWidth="2.4" />
-
-        {/* Interactive hover columns */}
-        {forecast.map((pt, idx) => {
-          const xPos = sx(pt.minute);
-          const bandWidth = plotW / Math.max(1, forecast.length);
-          return (
-            <rect
-              key={pt.minute}
-              x={xPos - bandWidth / 2}
-              y={pad.top}
-              width={bandWidth}
-              height={plotH}
-              fill="transparent"
-              onMouseEnter={() => setHoverIdx(idx)}
-            />
-          );
-        })}
-
-        {activePoint && (
-          <g>
-            <line
-              x1={sx(activePoint.minute)}
-              x2={sx(activePoint.minute)}
-              y1={pad.top}
-              y2={height - pad.bottom}
-              stroke="#38bdf8"
-              strokeWidth="1.2"
-            />
-            <circle
-              cx={sx(activePoint.minute)}
-              cy={sy(activePoint.p50_temp_c)}
-              r="4.5"
-              fill="#38bdf8"
-              stroke="#03111f"
-              strokeWidth="1.5"
-            />
-          </g>
-        )}
-
-        {/* X axis ticks */}
-        {[-30, 0, 30, 60, 90, 120].map((m) => (
-          <text
-            key={m}
-            x={sx(m)}
-            y={height - 10}
-            fill="#94a3b8"
-            fontSize="10"
-            textAnchor="middle"
-          >
-            {m >= 0 ? `+${m}m` : `${m}m`}
-          </text>
-        ))}
-
-        {/* Y axis bounds */}
-        <text x={pad.left - 6} y={pad.top + 8} fill="#94a3b8" fontSize="10" textAnchor="end">
-          {maxY.toFixed(1)}°
-        </text>
-        <text
-          x={pad.left - 6}
-          y={height - pad.bottom}
-          fill="#94a3b8"
-          fontSize="10"
-          textAnchor="end"
-        >
-          {minY.toFixed(1)}°
-        </text>
-      </svg>
-
-      <figcaption className="chart-caption">
-        {activePoint ? (
-          <span>
-            <strong>+{activePoint.minute} min:</strong> p10 {activePoint.p10_temp_c}°C •
-            median <strong>{activePoint.p50_temp_c}°C</strong> • p90{" "}
-            {activePoint.p90_temp_c}°C • cumulative breach prob{" "}
-            <strong>{Math.round(activePoint.breach_prob_by_minute * 100)}%</strong>
-          </span>
-        ) : (
-          <span>
-            Shaded blue fan shows Monte Carlo p10–p90 uncertainty across 500 trajectories;
-            white dots are sensor observations (gaps indicate dropped/stale readings). Hover
-            the curve to inspect any horizon minute.
-          </span>
-        )}
-      </figcaption>
-    </figure>
+      <text
+        x="8"
+        y={height - 7}
+        fontFamily="JetBrains Mono, monospace"
+        fontSize="10"
+        fill="#8E99AB"
+      >
+        Past 30m
+      </text>
+      <text
+        x={nowX}
+        y={height - 7}
+        textAnchor="middle"
+        fontFamily="JetBrains Mono, monospace"
+        fontSize="10"
+        fill="#8E99AB"
+      >
+        Now
+      </text>
+      <text
+        x={endX}
+        y={height - 7}
+        textAnchor="end"
+        fontFamily="JetBrains Mono, monospace"
+        fontSize="10"
+        fill="#8E99AB"
+      >
+        +60m forecast
+      </text>
+    </svg>
   );
 }

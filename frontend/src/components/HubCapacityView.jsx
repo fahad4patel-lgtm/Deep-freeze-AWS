@@ -1,0 +1,247 @@
+import { Activity, AlertTriangle, Server, ZapOff } from "lucide-react";
+
+function formatCargoType(cargoType) {
+  return cargoType
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function buildBaySlots(facility, rescuedCount) {
+  const slots = [];
+  for (let i = 0; i < facility.total_capacity; i += 1) {
+    if (!facility.operational) {
+      slots.push("offline");
+    } else if (i < facility.occupied_capacity) {
+      slots.push("occupied");
+    } else if (i < facility.occupied_capacity + rescuedCount) {
+      slots.push("rescued");
+    } else {
+      slots.push("free");
+    }
+  }
+  return slots;
+}
+
+export function HubCapacityView({
+  facilities,
+  assignments,
+  shipmentsById,
+  eventLog,
+  busy,
+  onTriggerOutage,
+  onSelectShipment,
+}) {
+  const assignmentsByFacility = {};
+  for (const assignment of assignments) {
+    if (assignment.action === "RESCUE" && assignment.primary_facility_id) {
+      if (!assignmentsByFacility[assignment.primary_facility_id]) {
+        assignmentsByFacility[assignment.primary_facility_id] = [];
+      }
+      assignmentsByFacility[assignment.primary_facility_id].push(assignment);
+    }
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+      <div className="hub-grid">
+        {facilities.map((facility) => {
+          const incoming = assignmentsByFacility[facility.facility_id] || [];
+          const slots = buildBaySlots(facility, incoming.length);
+          const remainingFree = facility.operational
+            ? Math.max(
+                0,
+                facility.total_capacity - facility.occupied_capacity - incoming.length
+              )
+            : 0;
+
+          return (
+            <section
+              key={facility.facility_id}
+              className={facility.operational ? "hub-card" : "hub-card offline"}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  gap: "12px",
+                }}
+              >
+                <div>
+                  <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <Server size={15} color={facility.operational ? "#5ec8ff" : "#ff9494"} />
+                    {facility.name}
+                  </h2>
+                  <p className="card-meta" style={{ margin: "4px 0 0" }}>
+                    {facility.facility_id} · Safe range {facility.min_storage_temp_c} to{" "}
+                    {facility.max_storage_temp_c} C
+                  </p>
+                </div>
+                <span
+                  className={
+                    facility.operational ? "risk-pill risk-LOW" : "risk-pill risk-CRITICAL"
+                  }
+                >
+                  {facility.operational ? "Online" : "Offline"}
+                </span>
+              </div>
+
+              <div>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: "12.5px",
+                    marginBottom: "8px",
+                    color: "var(--text-sub)",
+                  }}
+                >
+                  <span>
+                    Rescue bay usage ({facility.occupied_capacity} baseline +{" "}
+                    {incoming.length} incoming)
+                  </span>
+                  <span className="mono" style={{ color: "var(--text-main)", fontWeight: 600 }}>
+                    {remainingFree} open / {facility.total_capacity}
+                  </span>
+                </div>
+                <div className="bay-row" aria-label={`Bay allocation for ${facility.name}`}>
+                  {slots.map((status, index) => (
+                    <span
+                      key={index}
+                      className={status === "free" ? "bay-slot" : `bay-slot ${status}`}
+                      title={
+                        status === "offline"
+                          ? "Hub offline"
+                          : status === "occupied"
+                          ? "Already occupied"
+                          : status === "rescued"
+                          ? "Reserved for incoming rescue"
+                          : "Available rescue bay"
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ fontSize: "12.5px", color: "var(--text-sub)" }}>
+                Supported cargo:{" "}
+                <span style={{ color: "var(--text-main)" }}>
+                  {facility.supported_cargo_types.map(formatCargoType).join(", ")}
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px",
+                  minHeight: "34px",
+                }}
+              >
+                {incoming.length === 0 ? (
+                  <span style={{ fontSize: "12.5px", color: "var(--text-dim)" }}>
+                    {facility.operational
+                      ? "No incoming rescues currently routed here."
+                      : "Out of service — shipments automatically rerouted to online backups."}
+                  </span>
+                ) : (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                    {incoming.map((assignment) => {
+                      const shipment = shipmentsById[assignment.shipment_id];
+                      return (
+                        <button
+                          key={assignment.shipment_id}
+                          type="button"
+                          className="filter-tab"
+                          aria-pressed="true"
+                          onClick={() => onSelectShipment(assignment.shipment_id)}
+                          title={`Inspect ${assignment.shipment_id}`}
+                        >
+                          <span className="mono">{assignment.shipment_id}</span>
+                          {shipment ? ` · ${Math.round(assignment.travel_time_min || 0)}m` : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingTop: "10px",
+                  borderTop: "1px solid var(--border)",
+                }}
+              >
+                <span className="card-meta mono">
+                  Handling ${Math.round(facility.handling_cost_usd).toLocaleString()} · Rel{" "}
+                  {Math.round(facility.cooling_reliability * 100)}%
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={!facility.operational || busy}
+                  onClick={() => onTriggerOutage(facility.facility_id)}
+                >
+                  <ZapOff size={14} />
+                  {facility.operational ? "Simulate Power Outage" : "Hub Offline"}
+                </button>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <section className="card">
+        <div className="card-header">
+          <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <Activity size={15} color="#5ec8ff" />
+            Operations Log
+          </h2>
+          <span className="card-meta">{eventLog.length} recorded events</span>
+        </div>
+        <div style={{ padding: "14px 18px", display: "flex", flexDirection: "column", gap: "10px" }}>
+          {eventLog.length === 0 ? (
+            <p style={{ margin: 0, fontSize: "13px", color: "var(--text-sub)" }}>
+              No disruptions or dispatches triggered yet. Simulate a hub power outage above or
+              dispatch a rescue from Live Dispatch to see automatic replanning in action.
+            </p>
+          ) : (
+            eventLog.map((entry) => (
+              <div
+                key={entry.id}
+                style={{
+                  display: "flex",
+                  alignItems: "baseline",
+                  justifyContent: "space-between",
+                  gap: "14px",
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "rgba(255, 255, 255, 0.025)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <AlertTriangle
+                    size={14}
+                    color={entry.kind === "disruption" ? "#f2b544" : "#3ddc97"}
+                  />
+                  <div>
+                    <div style={{ fontSize: "13.5px", fontWeight: 600 }}>{entry.title}</div>
+                    <div style={{ fontSize: "12.5px", color: "var(--text-sub)" }}>
+                      {entry.detail}
+                    </div>
+                  </div>
+                </div>
+                <span className="card-meta mono">{entry.timestamp}</span>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
