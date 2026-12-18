@@ -53,14 +53,14 @@ DEEPFREEZE deals with these issues via an integrated decision support system.
 
 | Layer | Technology |
 |---|---|
-| Frontend | React |
+| Frontend | React 18 + Vite |
 | Mapping | Leaflet |
-| Backend | Python |
-| Cloud API | AWS API Gateway |
-| Compute | AWS Lambda |
-| Database | Amazon DynamoDB |
-| Simulation | Monte Carlo |
-| Optimization | Min-cost assignment |
+| Backend | Python (FastAPI + NumPy + SciPy) |
+| Cloud API | Amazon API Gateway (HTTP API) |
+| Compute | AWS Lambda (`Mangum` ASGI adapter) |
+| Database | Amazon DynamoDB (Single-Table Design) |
+| Simulation | Monte Carlo (Kalman-weighted belief + Newton thermal ODE) |
+| Optimization | Global Min-Cost Assignment (Hungarian algorithm) |
 
 ## 🏗️ System Architecture
 
@@ -111,7 +111,17 @@ Evaluation metrics include:
 - Average rescue intervention time.
 - Replanning stability.
 
-*Benchmark results will be added in due course following the execution of the reproducible simulation experiments.*
+### Reproducible Benchmark Results (10 Scenarios, Seeds `42..51`, 120 Shipments / 86 At-Risk)
+
+Evaluated via `python backend/run_benchmark.py` against hidden physical ground truth (with mid-flight `FACILITY_OUTAGE` disruption testing):
+
+| Strategy | Rescued | Breaches | Operational Loss (USD) | Capacity Conflicts | Avg Time (min) | Replan Stability |
+|---|---:|---:|---:|---:|---:|---:|
+| **DEEPFREEZE Min-Cost** | **56** | **49** | **\$11,405,373** | **0** | 26.3 | 88.5% |
+| Baseline: Nearest Available | 16 | 78 | \$20,120,560 | 1 | 22.6 | 97.5% |
+| Baseline: Urgency-First Greedy | 15 | 79 | \$20,352,486 | 0 | 20.9 | 100.0% |
+
+*DEEPFREEZE saves **3.5x more shipments** and reduces total operational losses by **\$8.7M–\$8.9M (~43–44%)** compared to both reactive baselines while maintaining zero capacity conflicts.*
 
 ## ☁️ Built on AWS
 
@@ -121,7 +131,40 @@ The app shows how a serverless infrastructure can underpin a responsive logistic
 
 ## 🚀 Getting Started
 
-Installation and execution instructions will be added as the various project components are implemented.
+### 1. Run Tests & Reproducible Benchmarks (Python)
+
+```powershell
+# Run the full test suite (risk engine, min-cost solver, benchmarks, API, Lambda adapter)
+python -m pytest -v tests/
+
+# Run the 10-seed ground-truth benchmark CLI report
+python backend/run_benchmark.py
+```
+
+### 2. Run the Full-Stack Dashboard Locally
+
+Start the FastAPI backend (port `8000`) and React + Leaflet dashboard (port `5173`):
+
+```powershell
+# Terminal 1: Backend API
+python -m uvicorn deepfreeze.api:app --app-dir backend --host 127.0.0.1 --port 8000
+
+# Terminal 2: Frontend Dashboard
+cd frontend
+npm install
+npm run dev
+```
+
+Then open `http://localhost:5173` in your browser.
+
+### 3. Deploy Serverless Backend to AWS (SAM)
+
+The AWS infrastructure is defined in [infra/template.yaml](infra/template.yaml) (Amazon API Gateway HTTP API + AWS Lambda container image + Amazon DynamoDB single-table state):
+
+```powershell
+sam build --template-file infra/template.yaml
+sam deploy --guided
+```
 
 ## 🎥 Demo
 
