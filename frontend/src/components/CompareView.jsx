@@ -65,7 +65,7 @@ function OutcomeTable({ outcomes }) {
                 <td
                   className="mono"
                   style={{
-                    color: row.capacity_conflicts > 0 ? "var(--red-soft)" : "var(--green)",
+                    color: row.capacity_conflicts > 0 ? "var(--red-fg)" : "var(--green-fg)",
                     fontWeight: 600,
                   }}
                 >
@@ -107,10 +107,10 @@ export function CompareView({ comparison, benchmarkReport, busy, onRunBenchmark 
             className="card-meta"
             style={{ display: "flex", alignItems: "center", gap: "6px" }}
           >
-            <Award size={14} color="#3ddc97" />
+            <Award size={14} color="var(--green-fg)" />
             Extra Shipments Saved vs. Greedy
           </span>
-          <span className="hero-metric-val mono" style={{ fontSize: "28px", color: "var(--green)" }}>
+          <span className="hero-metric-val mono" style={{ fontSize: "28px", color: "var(--green-fg)" }}>
             {extraSaved !== null ? `${extraSaved >= 0 ? "+" : ""}${extraSaved}` : "--"}
           </span>
           <span className="card-meta">
@@ -125,10 +125,10 @@ export function CompareView({ comparison, benchmarkReport, busy, onRunBenchmark 
             className="card-meta"
             style={{ display: "flex", alignItems: "center", gap: "6px" }}
           >
-            <TrendingDown size={14} color="#5ec8ff" />
+            <TrendingDown size={14} color="var(--accent)" />
             Cargo Loss Prevented
           </span>
-          <span className="hero-metric-val mono" style={{ fontSize: "28px", color: "var(--cyan)" }}>
+          <span className="hero-metric-val mono" style={{ fontSize: "28px", color: "var(--accent-fg)" }}>
             {lossPrevented !== null ? formatUsd(lossPrevented) : "--"}
           </span>
           <span className="card-meta">
@@ -145,7 +145,7 @@ export function CompareView({ comparison, benchmarkReport, busy, onRunBenchmark 
             className="card-meta"
             style={{ display: "flex", alignItems: "center", gap: "6px" }}
           >
-            <ShieldCheck size={14} color="#3ddc97" />
+            <ShieldCheck size={14} color="var(--green-fg)" />
             Hub Bay Double-Bookings
           </span>
           <span className="hero-metric-val mono" style={{ fontSize: "28px" }}>

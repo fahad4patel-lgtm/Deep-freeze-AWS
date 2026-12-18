@@ -70,7 +70,7 @@ export function HubCapacityView({
               >
                 <div>
                   <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <Server size={15} color={facility.operational ? "#5ec8ff" : "#ff9494"} />
+                    <Server size={15} color={facility.operational ? "var(--accent)" : "var(--red-fg)"} />
                     {facility.name}
                   </h2>
                   <p className="card-meta" style={{ margin: "4px 0 0" }}>
@@ -198,7 +198,7 @@ export function HubCapacityView({
       <section className="card">
         <div className="card-header">
           <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <Activity size={15} color="#5ec8ff" />
+            <Activity size={15} color="var(--accent)" />
             Operations Log
           </h2>
           <span className="card-meta">{eventLog.length} recorded events</span>
@@ -227,7 +227,7 @@ export function HubCapacityView({
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                   <AlertTriangle
                     size={14}
-                    color={entry.kind === "disruption" ? "#f2b544" : "#3ddc97"}
+                    color={entry.kind === "disruption" ? "var(--amber)" : "var(--green-fg)"}
                   />
                   <div>
                     <div style={{ fontSize: "13.5px", fontWeight: 600 }}>{entry.title}</div>

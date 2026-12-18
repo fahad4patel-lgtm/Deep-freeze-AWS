@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { DEFAULT_THEME_ID, THEMES } from "../themes";
 
 function buildCurve(x1, y1, x2, y2, arcSign = 1) {
   const dx = x2 - x1;
@@ -24,6 +25,7 @@ export function RescueMap({
   assignmentsById,
   selectedShipmentId,
   onSelectShipment,
+  palette = THEMES[DEFAULT_THEME_ID],
 }) {
   const projected = useMemo(() => {
     if (!scenario) return { shipPts: {}, hubPts: {} };
@@ -98,6 +100,8 @@ export function RescueMap({
       ? buildCurve(selShipPt.x, selShipPt.y, backupHubPt.x, backupHubPt.y, -1)
       : null;
 
+  const isLight = palette.mode === "light";
+
   return (
     <div className="map-stage-wrap">
       <svg
@@ -112,21 +116,29 @@ export function RescueMap({
             <path
               d="M48 0H0V48"
               fill="none"
-              stroke="rgba(255,255,255,0.035)"
+              stroke="var(--map-grid)"
               strokeWidth="1"
             />
           </pattern>
           <radialGradient id="glowRed" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FF5C5C" stopOpacity="0.32" />
-            <stop offset="100%" stopColor="#FF5C5C" stopOpacity="0" />
+            <stop
+              offset="0%"
+              stopColor={palette.red}
+              stopOpacity={isLight ? "0.14" : "0.28"}
+            />
+            <stop offset="100%" stopColor={palette.red} stopOpacity="0" />
           </radialGradient>
-          <radialGradient id="glowCyan" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#5EC8FF" stopOpacity="0.26" />
-            <stop offset="100%" stopColor="#5EC8FF" stopOpacity="0" />
+          <radialGradient id="glowAccent" cx="50%" cy="50%" r="50%">
+            <stop
+              offset="0%"
+              stopColor={palette.accent}
+              stopOpacity={isLight ? "0.14" : "0.24"}
+            />
+            <stop offset="100%" stopColor={palette.accent} stopOpacity="0" />
           </radialGradient>
           <linearGradient id="routeGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#FF8A8A" />
-            <stop offset="100%" stopColor="#5EC8FF" />
+            <stop offset="0%" stopColor={palette.redSoft} />
+            <stop offset="100%" stopColor={palette.accent} />
           </linearGradient>
         </defs>
 
@@ -136,7 +148,7 @@ export function RescueMap({
           cy="280"
           r="240"
           fill="none"
-          stroke="rgba(255,255,255,0.04)"
+          stroke="var(--map-ring)"
           strokeDasharray="2 8"
         />
         <circle
@@ -144,16 +156,16 @@ export function RescueMap({
           cy="280"
           r="145"
           fill="none"
-          stroke="rgba(255,255,255,0.04)"
+          stroke="var(--map-ring)"
           strokeDasharray="2 8"
         />
 
-        {/* Selected Shipment & Target Hub Ambient Glow */}
+        {/* Selected Shipment & Target Hub Ambient Halo */}
         {selShipPt && (
-          <circle cx={selShipPt.x} cy={selShipPt.y} r="75" fill="url(#glowRed)" />
+          <circle cx={selShipPt.x} cy={selShipPt.y} r="72" fill="url(#glowRed)" />
         )}
         {targetHubPt && (
-          <circle cx={targetHubPt.x} cy={targetHubPt.y} r="85" fill="url(#glowCyan)" />
+          <circle cx={targetHubPt.x} cy={targetHubPt.y} r="82" fill="url(#glowAccent)" />
         )}
 
         {/* Secondary Fleet Routes (subtle) */}
@@ -169,8 +181,9 @@ export function RescueMap({
               key={`vec-${s.shipment_id}`}
               d={buildCurve(sp.x, sp.y, hp.x, hp.y, 1)}
               fill="none"
-              stroke="rgba(94,200,255,0.16)"
-              strokeWidth="1.2"
+              stroke="var(--accent)"
+              strokeOpacity={isLight ? "0.24" : "0.18"}
+              strokeWidth="1.25"
             />
           );
         })}
@@ -180,7 +193,8 @@ export function RescueMap({
           <path
             d={backupCurve}
             fill="none"
-            stroke="rgba(94,200,255,0.45)"
+            stroke="var(--accent)"
+            strokeOpacity="0.48"
             strokeWidth="1.5"
             strokeDasharray="3 8"
             strokeLinecap="round"
@@ -194,7 +208,7 @@ export function RescueMap({
             <path
               d={primaryCurve}
               fill="none"
-              stroke="#5EC8FF"
+              stroke="var(--accent)"
               strokeOpacity="0.14"
               strokeWidth="9"
               strokeLinecap="round"
@@ -203,7 +217,7 @@ export function RescueMap({
               d={primaryCurve}
               fill="none"
               stroke="url(#routeGrad)"
-              strokeWidth="2.5"
+              strokeWidth="2.6"
               strokeDasharray="8 6"
               strokeLinecap="round"
               className="flow"
@@ -230,8 +244,8 @@ export function RescueMap({
                   cy={pt.y}
                   r="28"
                   fill="none"
-                  stroke="#5EC8FF"
-                  strokeOpacity="0.5"
+                  stroke="var(--accent)"
+                  strokeOpacity="0.55"
                   strokeDasharray="3 7"
                   className="sweep"
                 />
@@ -239,16 +253,16 @@ export function RescueMap({
                   cx={pt.x}
                   cy={pt.y}
                   r="18"
-                  fill="#0C1A26"
-                  stroke="#5EC8FF"
-                  strokeWidth="1.5"
+                  fill="var(--map-node-bg)"
+                  stroke="var(--accent)"
+                  strokeWidth="1.75"
                 />
                 <path
                   d={`M${pt.x} ${pt.y - 8} V${pt.y + 8} M${pt.x - 7} ${pt.y - 4} L${
                     pt.x + 7
                   } ${pt.y + 4} M${pt.x + 7} ${pt.y - 4} L${pt.x - 7} ${pt.y + 4}`}
-                  stroke="#5EC8FF"
-                  strokeWidth="1.5"
+                  stroke="var(--accent)"
+                  strokeWidth="1.6"
                   strokeLinecap="round"
                   fill="none"
                 />
@@ -258,8 +272,8 @@ export function RescueMap({
                   width="92"
                   height="22"
                   rx="11"
-                  fill="rgba(12,26,38,0.94)"
-                  stroke="rgba(94,200,255,0.55)"
+                  fill="var(--map-label-bg)"
+                  stroke="var(--accent-border)"
                 />
                 <text
                   x={pt.x}
@@ -268,7 +282,7 @@ export function RescueMap({
                   fontFamily="JetBrains Mono, monospace"
                   fontSize="11"
                   fontWeight="600"
-                  fill="#9FDCFF"
+                  fill="var(--accent-fg)"
                 >
                   {short}
                 </text>
@@ -289,15 +303,15 @@ export function RescueMap({
                 cx={pt.x}
                 cy={pt.y}
                 r="13"
-                fill={!fac.operational ? "#271014" : "#0E141D"}
-                stroke={!fac.operational ? "rgba(255,92,92,0.55)" : "rgba(255,255,255,0.28)"}
+                fill={!fac.operational ? "var(--map-offline-bg)" : "var(--map-node-bg)"}
+                stroke={!fac.operational ? "var(--red-border)" : "var(--border-strong)"}
                 strokeWidth="1.5"
               />
               <circle
                 cx={pt.x}
                 cy={pt.y}
                 r="3.5"
-                fill={!fac.operational ? "#FF5C5C" : "rgba(255,255,255,0.55)"}
+                fill={!fac.operational ? "var(--red)" : "var(--text-dim)"}
               />
               <rect
                 x={pt.x - labelW / 2}
@@ -305,8 +319,8 @@ export function RescueMap({
                 width={labelW}
                 height="20"
                 rx="10"
-                fill="rgba(13,18,27,0.9)"
-                stroke={!fac.operational ? "rgba(255,92,92,0.4)" : "rgba(255,255,255,0.14)"}
+                fill="var(--map-label-bg)"
+                stroke={!fac.operational ? "var(--red-border)" : "var(--border-strong)"}
               />
               <text
                 x={pt.x}
@@ -315,7 +329,7 @@ export function RescueMap({
                 fontFamily="JetBrains Mono, monospace"
                 fontSize="10.5"
                 fontWeight="500"
-                fill={!fac.operational ? "#FF8F8F" : "#A7B1C2"}
+                fill={!fac.operational ? "var(--red-fg)" : "var(--text-sub)"}
               >
                 {labelText}
               </text>
@@ -331,7 +345,7 @@ export function RescueMap({
           if (!pt || !a) return null;
           const isCrit = a.risk_tier === "CRITICAL";
           const isWarn = a.risk_tier === "HIGH" || a.risk_tier === "MODERATE";
-          const color = isCrit ? "#FF5C5C" : isWarn ? "#F2B544" : "#3DDC97";
+          const color = isCrit ? "var(--red)" : isWarn ? "var(--amber)" : "var(--green)";
 
           return (
             <g
@@ -355,7 +369,7 @@ export function RescueMap({
                   cy={pt.y}
                   r="6.5"
                   fill="none"
-                  stroke="#FF5C5C"
+                  stroke="var(--red)"
                   strokeWidth="1.5"
                   className="pulse pulse2"
                 />
@@ -373,10 +387,10 @@ export function RescueMap({
               r="9"
               fill={
                 selectedAssessment?.risk_tier === "LOW"
-                  ? "#3DDC97"
+                  ? "var(--green)"
                   : selectedAssessment?.risk_tier === "MODERATE"
-                  ? "#F2B544"
-                  : "#FF5C5C"
+                  ? "var(--amber)"
+                  : "var(--red)"
               }
             />
             <circle
@@ -384,19 +398,21 @@ export function RescueMap({
               cy={selShipPt.y}
               r="9"
               fill="none"
-              stroke="#FF5C5C"
+              stroke={
+                selectedAssessment?.risk_tier === "LOW" ? "var(--green)" : "var(--red)"
+              }
               strokeWidth="2"
               className="pulse"
             />
-            <circle cx={selShipPt.x} cy={selShipPt.y} r="3" fill="#fff" />
+            <circle cx={selShipPt.x} cy={selShipPt.y} r="3" fill="var(--bg-surface)" />
             <rect
               x={selShipPt.x - 42}
               y={selShipPt.y - 36}
               width="84"
               height="22"
               rx="11"
-              fill="rgba(16, 22, 32, 0.94)"
-              stroke="rgba(255,255,255,0.28)"
+              fill="var(--map-label-bg)"
+              stroke="var(--border-strong)"
             />
             <text
               x={selShipPt.x}
@@ -405,7 +421,7 @@ export function RescueMap({
               fontFamily="JetBrains Mono, monospace"
               fontSize="11"
               fontWeight="600"
-              fill="#EEF2F7"
+              fill="var(--text-main)"
             >
               {selectedShipment.shipment_id}
             </text>
@@ -418,7 +434,9 @@ export function RescueMap({
             cx="0"
             cy="0"
             r="4.5"
-            fill="#fff"
+            fill={palette.beacon}
+            stroke="var(--accent)"
+            strokeWidth="1.5"
             className="travel"
             style={{ offsetPath: `path('${primaryCurve}')` }}
             aria-hidden="true"

@@ -1,4 +1,10 @@
-export function TrajectoryChart({ shipment, assessment }) {
+import { DEFAULT_THEME_ID, THEMES } from "../themes";
+
+export function TrajectoryChart({
+  shipment,
+  assessment,
+  palette = THEMES[DEFAULT_THEME_ID],
+}) {
   if (!shipment || !assessment || !assessment.trajectory?.length) {
     return null;
   }
@@ -58,7 +64,7 @@ export function TrajectoryChart({ shipment, assessment }) {
 
   const nowPointY = sy(forecast[0].p50_temp_c);
   const breachStep = forecast.find((pt) => pt.p50_temp_c >= shipment.max_temp_c);
-  const animKey = `${shipment.shipment_id}-${assessment.breach_probability}-${shipment.sensor_staleness_min}`;
+  const animKey = `${shipment.shipment_id}-${assessment.breach_probability}-${shipment.sensor_staleness_min}-${palette.id}`;
 
   return (
     <svg
@@ -68,20 +74,20 @@ export function TrajectoryChart({ shipment, assessment }) {
       style={{
         display: "block",
         borderRadius: "10px",
-        background: "#090d14",
-        border: "1px solid rgba(255,255,255,0.06)",
+        background: "var(--chart-bg)",
+        border: "1px solid var(--border)",
       }}
       role="img"
       aria-label={`Temperature forecast relative to the ${shipment.max_temp_c} degree max limit`}
     >
       <defs>
         <linearGradient id="band" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#5EC8FF" stopOpacity="0.2" />
-          <stop offset="100%" stopColor="#FF5C5C" stopOpacity="0.3" />
+          <stop offset="0%" stopColor={palette.accent} stopOpacity="0.2" />
+          <stop offset="100%" stopColor={palette.red} stopOpacity="0.28" />
         </linearGradient>
         <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#9FDCFF" />
-          <stop offset="100%" stopColor="#FF8F8F" />
+          <stop offset="0%" stopColor={palette.accentBright} />
+          <stop offset="100%" stopColor={palette.redSoft} />
         </linearGradient>
       </defs>
 
@@ -90,15 +96,16 @@ export function TrajectoryChart({ shipment, assessment }) {
         y={limitY}
         width={width}
         height={Math.max(8, height - limitY)}
-        fill="rgba(61,220,151,0.05)"
+        fill="var(--green-soft)"
+        fillOpacity="0.45"
       />
       <line
         x1="0"
         y1={limitY}
         x2={width}
         y2={limitY}
-        stroke="#FF6B6B"
-        strokeOpacity="0.7"
+        stroke="var(--red)"
+        strokeOpacity="0.72"
         strokeDasharray="4 4"
       />
       <text
@@ -106,7 +113,7 @@ export function TrajectoryChart({ shipment, assessment }) {
         y={Math.max(12, limitY - 6)}
         fontFamily="JetBrains Mono, monospace"
         fontSize="10.5"
-        fill="#FF9494"
+        fill="var(--red-fg)"
       >
         Max safe limit: {shipment.max_temp_c}°C
       </text>
@@ -117,7 +124,7 @@ export function TrajectoryChart({ shipment, assessment }) {
         <polyline
           points={obsPoints}
           fill="none"
-          stroke="#C6CEDB"
+          stroke="var(--chart-hist)"
           strokeWidth="1.75"
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -140,7 +147,7 @@ export function TrajectoryChart({ shipment, assessment }) {
         y1="14"
         x2={nowX}
         y2={height - 24}
-        stroke="rgba(255,255,255,0.3)"
+        stroke="var(--border-strong)"
         strokeDasharray="3 4"
       />
       <text
@@ -148,22 +155,29 @@ export function TrajectoryChart({ shipment, assessment }) {
         y="22"
         fontFamily="JetBrains Mono, monospace"
         fontSize="10.5"
-        fill="#C6CEDB"
+        fill="var(--text-sub)"
       >
         Now
       </text>
 
-      <circle cx={nowX} cy={nowPointY} r="4" fill="#fff" />
+      <circle
+        cx={nowX}
+        cy={nowPointY}
+        r="4"
+        fill="var(--text-main)"
+        stroke="var(--chart-bg)"
+        strokeWidth="1.5"
+      />
 
       {breachStep && (
         <>
-          <circle cx={sxFut(breachStep.minute)} cy={limitY} r="4.5" fill="#FF5C5C" />
+          <circle cx={sxFut(breachStep.minute)} cy={limitY} r="4.5" fill="var(--red)" />
           <circle
             cx={sxFut(breachStep.minute)}
             cy={limitY}
             r="4.5"
             fill="none"
-            stroke="#FF5C5C"
+            stroke="var(--red)"
             className="pulse"
           />
         </>
@@ -174,7 +188,7 @@ export function TrajectoryChart({ shipment, assessment }) {
         y={height - 7}
         fontFamily="JetBrains Mono, monospace"
         fontSize="10"
-        fill="#8E99AB"
+        fill="var(--text-dim)"
       >
         Past 30m
       </text>
@@ -184,7 +198,7 @@ export function TrajectoryChart({ shipment, assessment }) {
         textAnchor="middle"
         fontFamily="JetBrains Mono, monospace"
         fontSize="10"
-        fill="#8E99AB"
+        fill="var(--text-dim)"
       >
         Now
       </text>
@@ -194,7 +208,7 @@ export function TrajectoryChart({ shipment, assessment }) {
         textAnchor="end"
         fontFamily="JetBrains Mono, monospace"
         fontSize="10"
-        fill="#8E99AB"
+        fill="var(--text-dim)"
       >
         +60m forecast
       </text>

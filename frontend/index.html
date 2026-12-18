@@ -1,9 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="baltic">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DEEPFREEZE Mission Control</title>
+    <meta name="color-scheme" content="dark light" />
+    <title>DEEPFREEZE | Cold-Chain Operations</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("deepfreeze_theme");
+          if (saved === "baltic" || saved === "carbon" || saved === "paper" || saved === "swiss") {
+            document.documentElement.setAttribute("data-theme", saved);
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

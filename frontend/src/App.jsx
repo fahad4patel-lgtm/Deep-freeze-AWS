@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   CheckCircle2,
   RefreshCw,
+  ShieldCheck,
   Snowflake,
   Thermometer,
   WifiOff,
   X,
+  Warehouse,
 } from "lucide-react";
 import { api } from "./api";
 import { CompareView } from "./components/CompareView";
 import { HubCapacityView } from "./components/HubCapacityView";
 import { RescueMap } from "./components/RescueMap";
 import { TrajectoryChart } from "./components/TrajectoryChart";
+import { DEFAULT_THEME_ID, THEME_LIST, THEMES } from "./themes";
 
 function formatCargoName(cargoType) {
   return cargoType
@@ -85,6 +89,25 @@ export function App() {
   const [activeTab, setActiveTab] = useState("dispatch");
   const [queueFilter, setQueueFilter] = useState("rescue");
   const [seedInput, setSeedInput] = useState("42");
+  const [themeId, setThemeId] = useState(() => {
+    try {
+      const saved = localStorage.getItem("deepfreeze_theme");
+      return saved && THEMES[saved] ? saved : DEFAULT_THEME_ID;
+    } catch {
+      return DEFAULT_THEME_ID;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", themeId);
+    try {
+      localStorage.setItem("deepfreeze_theme", themeId);
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+  }, [themeId]);
+
+  const activePalette = THEMES[themeId] || THEMES[DEFAULT_THEME_ID];
 
   const [bundle, setBundle] = useState(null);
   const [comparison, setComparison] = useState(null);
@@ -339,18 +362,8 @@ export function App() {
     <div className="app-layout">
       <header className="topbar">
         <div className="brand">
-          <div
-            style={{
-              width: "36px",
-              height: "36px",
-              borderRadius: "10px",
-              background: "rgba(94, 200, 255, 0.12)",
-              border: "1px solid rgba(94, 200, 255, 0.28)",
-              display: "grid",
-              placeItems: "center",
-            }}
-          >
-            <Snowflake size={18} color="#5ec8ff" />
+          <div className="brand-mark">
+            <Snowflake size={18} color="var(--accent)" />
           </div>
           <div>
             <h1 className="brand-title">DEEPFREEZE</h1>
@@ -389,6 +402,22 @@ export function App() {
         </nav>
 
         <form className="top-controls" onSubmit={handleSeedSubmit}>
+          <label className="theme-box">
+            <span className="theme-swatch" aria-hidden="true" />
+            <span>Palette</span>
+            <select
+              className="theme-select"
+              value={themeId}
+              onChange={(e) => setThemeId(e.target.value)}
+              aria-label="Color palette"
+            >
+              {THEME_LIST.map((theme) => (
+                <option key={theme.id} value={theme.id}>
+                  {theme.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="seed-box">
             <span>Seed</span>
             <input
@@ -430,6 +459,52 @@ export function App() {
             <X size={15} />
           </button>
         </div>
+      ) : null}
+
+      {bundle ? (
+        <section className="overview-bar" aria-label="Regional operations overview">
+          <div className="overview-copy">
+            <div className="overview-eyebrow">
+              <span className="status-indicator" aria-hidden="true" />
+              Regional operations
+              <span className="overview-divider" />
+              Scenario <span className="mono">{bundle.scenario.scenario_id}</span>
+            </div>
+            <h2>Regional network overview</h2>
+            <p>Monitor shipments, direct rescues, and review hub capacity.</p>
+          </div>
+          <div className="overview-metrics">
+            <div className="overview-metric">
+              <span className="overview-metric-icon risk-icon">
+                <Activity size={16} />
+              </span>
+              <span>
+                <strong className="mono">{rescueQueueCount}</strong>
+                <small>Need attention</small>
+              </span>
+            </div>
+            <div className="overview-metric">
+              <span className="overview-metric-icon rescue-icon">
+                <ShieldCheck size={16} />
+              </span>
+              <span>
+                <strong className="mono">{bundle.plan.rescued_count}</strong>
+                <small>Rescue routes</small>
+              </span>
+            </div>
+            <div className="overview-metric">
+              <span className="overview-metric-icon hub-icon">
+                <Warehouse size={16} />
+              </span>
+              <span>
+                <strong className="mono">
+                  {onlineHubsCount}<span className="metric-total"> / {totalHubsCount}</span>
+                </strong>
+                <small>Hubs online</small>
+              </span>
+            </div>
+          </div>
+        </section>
       ) : null}
 
       {!bundle ? (
@@ -544,7 +619,7 @@ export function App() {
                         {queued ? (
                           <span
                             style={{
-                              color: "var(--green)",
+                              color: "var(--green-fg)",
                               fontWeight: 600,
                               fontSize: "11.5px",
                             }}
@@ -577,6 +652,7 @@ export function App() {
                 assignmentsById={assignmentsById}
                 selectedShipmentId={selectedShipmentId}
                 onSelectShipment={setSelectedShipmentId}
+                palette={activePalette}
               />
             </div>
 
@@ -591,7 +667,7 @@ export function App() {
                   Safe on route
                 </span>
                 <span className="legend-item">
-                  <span className="legend-dot" style={{ background: "var(--cyan)" }} />
+                  <span className="legend-dot" style={{ background: "var(--accent)" }} />
                   Cold storage hub
                 </span>
                 <span className="legend-item">
@@ -637,10 +713,10 @@ export function App() {
                       style={{
                         color:
                           selectedAssessment.risk_tier === "CRITICAL"
-                            ? "var(--red-soft)"
+                            ? "var(--red-fg)"
                             : selectedAssessment.risk_tier === "LOW"
-                            ? "var(--green)"
-                            : "var(--amber)",
+                            ? "var(--green-fg)"
+                            : "var(--amber-fg)",
                       }}
                     >
                       {formatTtbHero(selectedAssessment)}
@@ -677,7 +753,7 @@ export function App() {
                         style={{
                           fontSize: "19px",
                           fontWeight: 700,
-                          color: isRescueRecommended ? "var(--cyan)" : "var(--green)",
+                          color: isRescueRecommended ? "var(--accent-fg)" : "var(--green-fg)",
                         }}
                       >
                         {Math.round(selectedAssignment.breach_prob_before_arrival * 100)}%
@@ -694,6 +770,7 @@ export function App() {
                   <TrajectoryChart
                     shipment={selectedShipment}
                     assessment={selectedAssessment}
+                    palette={activePalette}
                   />
 
                   <div
