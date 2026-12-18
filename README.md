@@ -1,7 +1,7 @@
 # DEEPFREEZE ❄️
 ### Don't just detect the failure. Decide how to prevent the loss.
 
-* An uncertainty-aware cold chain rescue intelligence system for predictive risk assessment, optimised shipment allocation and adaptive rescue planning.**
+**An uncertainty-aware cold chain rescue intelligence system for predictive risk assessment, optimised shipment allocation and adaptive rescue planning.**
 
 > Built for AWS Winter Hacks 2026.
 
@@ -136,9 +136,3 @@ DEEPFREEZE is a hackathon prototype which uses simulated shipment telemetry and 
 **Team Name:** [Nexora]
 
 **Hackathon:** AWS Winter Hacks 2026
-
-```
-
----
-
-* My advice would be don't populate the README with features that haven't actually been implemented. Just leave the future sections as "planned" and update the architecture and the benchmark results as the system actually evolves. A technically honest README is far more impressive.
