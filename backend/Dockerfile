@@ -9,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY pyproject.toml README.md ./
 COPY backend ./backend
 
-RUN pip install --no-cache-dir ".[aws]"
+RUN pip install --no-cache-dir --default-timeout=120 --retries 5 ".[aws]"
 
 RUN useradd --create-home --shell /bin/bash appuser \
     && chown -R appuser:appuser /app

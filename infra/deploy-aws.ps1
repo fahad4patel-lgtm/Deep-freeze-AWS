@@ -87,9 +87,13 @@ try {
         --content-type "text/html"
     if ($LASTEXITCODE -ne 0) { throw "S3 index.html upload failed." }
 
-    Write-Host "==> Creating CloudFront invalidation for $distId..." -ForegroundColor Cyan
-    aws cloudfront create-invalidation --distribution-id $distId --paths "/*" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "CloudFront invalidation failed." }
+    if ($distId -and $distId -ne "DISABLED") {
+        Write-Host "==> Creating CloudFront invalidation for $distId..." -ForegroundColor Cyan
+        aws cloudfront create-invalidation --distribution-id $distId --paths "/*" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "CloudFront invalidation failed." }
+    } else {
+        Write-Host "==> CloudFront disabled; dashboard served from S3 static website endpoint." -ForegroundColor Yellow
+    }
 
     Write-Host ""
     Write-Host "Deployment complete!" -ForegroundColor Green
@@ -97,6 +101,7 @@ try {
     Write-Host "  API Endpoint  : $apiEndpoint"
     Write-Host "  Health Check  : $apiEndpoint/health"
     Write-Host "  DynamoDB Table: $($outMap['DynamoDBTableName'])"
+    Write-Host "  Reports Bucket: $($outMap['ReportsBucketName'])"
 }
 finally {
     Pop-Location

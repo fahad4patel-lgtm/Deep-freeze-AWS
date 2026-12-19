@@ -32,17 +32,17 @@ DEEPFREEZE is an **uncertainty-aware cold-chain rescue intelligence platform** s
      - **Impact:** Rescues **3.6x more shipments** and prevents **\$55.5M–\$55.8M (~56%)** in operational losses with zero bay double-bookings.
 
 ### Where AWS Fits
-DEEPFREEZE uses genuine AWS serverless architecture defined as Infrastructure-as-Code in [infra/template.yaml](infra/template.yaml) and tested via AWS SAM + Docker:
-- **Amazon API Gateway (HTTP API v2):** Exposes `/{proxy+}` REST endpoints with CORS for the operational dashboard.
+DEEPFREEZE uses genuine AWS serverless architecture defined as Infrastructure-as-Code in [infra/template.yaml](infra/template.yaml) and **deployed live in `ap-south-1` (Mumbai)**:
+- **Amazon API Gateway (HTTP API v2):** Exposes `/{proxy+}` REST endpoints (`https://mckawspq7e.execute-api.ap-south-1.amazonaws.com`) with CORS for the operational dashboard.
 - **AWS Lambda (Container Image — Python 3.12 + `Mangum`):** Runs FastAPI ([backend/deepfreeze/lambda_handler.py](backend/deepfreeze/lambda_handler.py)) with compiled `NumPy`/`SciPy` scientific dependencies ([infra/Dockerfile](infra/Dockerfile)).
-- **Amazon DynamoDB (Single-Table Design):** [backend/deepfreeze/repository.py](backend/deepfreeze/repository.py) swaps automatically from local persistence to `DynamoDBRepository` (`PK = "SCN#<id>"`, `SK = "LATEST"`, `PK = "BENCHMARK"`) with lossless `Decimal` serialization (`DEEPFREEZE_DYNAMODB_ENDPOINT` also enables local verification against `amazon/dynamodb-local` in Docker).
-- **Amazon S3 & CloudFront (OAC):** Hosts the static React dashboard privately behind CloudFront Origin Access Control and optionally archives immutable JSON benchmark reports (`archive_benchmark_to_s3()`).
+- **Amazon DynamoDB (Single-Table Design):** [backend/deepfreeze/repository.py](backend/deepfreeze/repository.py) swaps automatically from local persistence to `DynamoDBRepository` (`deepfreeze-prod-state`, `PK = "SCN#<id>"`, `SK = "LATEST"`, `PK = "BENCHMARK"`) with lossless `Decimal` serialization (`DEEPFREEZE_DYNAMODB_ENDPOINT` also enables local verification against `amazon/dynamodb-local` in Docker).
+- **Amazon S3 Hosting & Report Archival (+ Optional CloudFront OAC):** Serves the compiled React SPA live via S3 Static Website Hosting (`http://deepfreeze-prod-frontendbucket-bifmr7z45gzd.s3-website.ap-south-1.amazonaws.com`, with CloudFront OAC ready behind `EnableCloudFront=true` once AWS verifies CloudFront for the account) and archives immutable JSON benchmark reports into `deepfreeze-prod-reportsbucket-sqmzlbjisclp` (`archive_benchmark_to_s3()`).
 
 ---
 
 ## 2. Three-Minute Demo Video Recording Script (`0:00–3:00`)
 
-Open `http://127.0.0.1:5173` (seed `42`):
+Open the live AWS dashboard (`http://deepfreeze-prod-frontendbucket-bifmr7z45gzd.s3-website.ap-south-1.amazonaws.com`, or local `http://127.0.0.1:5173`, seed `42`):
 
 - **`0:00–0:15` — The Problem:**
   Stay on **Live Dispatch**. Explain that biologics & vaccine shipments lose millions when refrigeration fails or sensors drop dark—alerts tell you *after* spoilage begins, not *where* to send competing trucks.
@@ -59,7 +59,7 @@ Open `http://127.0.0.1:5173` (seed `42`):
 - **`2:15–2:40` — 50-Scenario Ground-Truth Benchmark, Ablations & Calibration:**
   Open **Compare & Validation**. Show the live scenario comparison, **50-Scenario Ground-Truth Benchmark** (`392` vs `106–107` rescued, ~56% loss prevented, `0` conflicts), **Controlled Ablation Study**, and **Prediction Calibration** (`75.0%` 80% PI coverage, Brier score `0.2134`).
 - **`2:40–3:00` — Genuine AWS Architecture:**
-  Open **AWS Architecture**. Walk through **CloudFront + S3 -> API Gateway HTTP API -> Lambda Container (`Mangum` + SciPy) -> DynamoDB Single-Table & S3 Report Archive**, pointing out `infra/template.yaml` and live `/health` telemetry.
+  Open **AWS Architecture**. Walk through **S3 Website (or CloudFront OAC) -> API Gateway HTTP API -> Lambda Container (`Mangum` + SciPy) -> DynamoDB Single-Table & S3 Report Archive**, pointing out [infra/template.yaml](infra/template.yaml) and live `/health` telemetry (`runtime: "aws-lambda"`, `storage_backend: "dynamodb:deepfreeze-prod-state"`).
 
 ---
 

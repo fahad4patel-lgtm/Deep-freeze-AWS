@@ -4,13 +4,24 @@ Description: >
   DEEPFREEZE - Uncertainty-Aware Cold-Chain Rescue Intelligence System.
   Full-stack serverless AWS deployment: API Gateway HTTP API, container-based
   AWS Lambda (Python 3.12 + SciPy/NumPy), DynamoDB Single-Table storage, and
-  private S3 + CloudFront (OAC) static dashboard hosting.
+  private S3 + S3 Static Website / optional CloudFront (OAC) SPA delivery.
 
 Parameters:
   CorsAllowOrigin:
     Type: String
     Default: "*"
-    Description: Allowed CORS origin for API Gateway (set to CloudFront URL in locked production)
+    Description: Allowed CORS origin for API Gateway and FastAPI (set to frontend origin in locked production)
+  EnableCloudFront:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Set to "true" to provision CloudFront OAC distribution (requires CloudFront-verified AWS account); "false" serves SPA via S3 Static Website Hosting.
+
+Conditions:
+  UseCloudFront: !Equals [!Ref EnableCloudFront, "true"]
+  UseS3Website: !Not [!Equals [!Ref EnableCloudFront, "true"]]
 
 Globals:
   Function:
@@ -51,7 +62,7 @@ Resources:
   DeepfreezeApiFunction:
     Type: AWS::Serverless::Function
     Metadata:
-      Dockerfile: Dockerfile
+      Dockerfile: infra/Dockerfile
       DockerContext: ..
       DockerTag: python3.12-v1
     Properties:
@@ -90,12 +101,18 @@ Resources:
     Properties:
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
-        BlockPublicPolicy: true
+        BlockPublicPolicy: !If [UseCloudFront, true, false]
         IgnorePublicAcls: true
-        RestrictPublicBuckets: true
+        RestrictPublicBuckets: !If [UseCloudFront, true, false]
+      WebsiteConfiguration: !If
+        - UseCloudFront
+        - !Ref AWS::NoValue
+        - IndexDocument: index.html
+          ErrorDocument: index.html
 
   FrontendOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
+    Condition: UseCloudFront
     Properties:
       OriginAccessControlConfig:
         Name: !Sub "${AWS::StackName}-frontend-oac"
@@ -106,6 +123,7 @@ Resources:
 
   FrontendDistribution:
     Type: AWS::CloudFront::Distribution
+    Condition: UseCloudFront
     Properties:
       DistributionConfig:
         Comment: !Sub "DEEPFREEZE Mission Control SPA (${AWS::StackName})"
@@ -141,6 +159,7 @@ Resources:
 
   FrontendBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    Condition: UseCloudFront
     Properties:
       Bucket: !Ref FrontendBucket
       PolicyDocument:
@@ -156,6 +175,20 @@ Resources:
               StringEquals:
                 AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
 
+  FrontendWebsiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: UseS3Website
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowPublicReadForS3Website
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+
 Outputs:
   ApiEndpoint:
     Description: Amazon API Gateway HTTP API endpoint URL
@@ -167,14 +200,14 @@ Outputs:
     Description: AWS Lambda function ARN
     Value: !GetAtt DeepfreezeApiFunction.Arn
   FrontendBucketName:
-    Description: Private S3 bucket hosting compiled React assets
+    Description: S3 bucket hosting compiled React assets
     Value: !Ref FrontendBucket
   ReportsBucketName:
     Description: Private S3 bucket archiving simulation and benchmark reports
     Value: !Ref ReportsBucket
   CloudFrontDistributionId:
-    Description: CloudFront distribution ID for cache invalidation
-    Value: !Ref FrontendDistribution
+    Description: CloudFront distribution ID for cache invalidation (or DISABLED when using S3 website hosting)
+    Value: !If [UseCloudFront, !Ref FrontendDistribution, "DISABLED"]
   FrontendUrl:
-    Description: Public HTTPS URL for DEEPFREEZE dashboard
-    Value: !Sub "https://${FrontendDistribution.DomainName}"
+    Description: Public URL for DEEPFREEZE dashboard
+    Value: !If [UseCloudFront, !Sub "https://${FrontendDistribution.DomainName}", !GetAtt FrontendBucket.WebsiteURL]
