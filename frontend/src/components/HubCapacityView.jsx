@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, Server, ZapOff } from "lucide-react";
+import { Activity, AlertTriangle, Minus, Plus, RotateCcw, Server, ZapOff } from "lucide-react";
 
 function formatCargoType(cargoType) {
   return cargoType
@@ -27,9 +27,11 @@ export function HubCapacityView({
   facilities,
   assignments,
   shipmentsById,
-  eventLog,
+  decisionHistory,
   busy,
   onTriggerOutage,
+  onRestoreFacility,
+  onAdjustCapacity,
   onSelectShipment,
 }) {
   const assignmentsByFacility = {};
@@ -69,8 +71,14 @@ export function HubCapacityView({
                 }}
               >
                 <div>
-                  <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <Server size={15} color={facility.operational ? "var(--accent)" : "var(--red-fg)"} />
+                  <h2
+                    className="card-title"
+                    style={{ display: "flex", alignItems: "center", gap: "8px" }}
+                  >
+                    <Server
+                      size={15}
+                      color={facility.operational ? "var(--accent)" : "var(--red-fg)"}
+                    />
                     {facility.name}
                   </h2>
                   <p className="card-meta" style={{ margin: "4px 0 0" }}>
@@ -98,7 +106,7 @@ export function HubCapacityView({
                   }}
                 >
                   <span>
-                    Rescue bay usage ({facility.occupied_capacity} baseline +{" "}
+                    Rescue bay usage ({facility.occupied_capacity} occupied +{" "}
                     {incoming.length} incoming)
                   </span>
                   <span className="mono" style={{ color: "var(--text-main)", fontWeight: 600 }}>
@@ -172,23 +180,62 @@ export function HubCapacityView({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
+                  gap: "8px",
+                  flexWrap: "wrap",
                   paddingTop: "10px",
                   borderTop: "1px solid var(--border)",
                 }}
               >
-                <span className="card-meta mono">
-                  Handling ${Math.round(facility.handling_cost_usd).toLocaleString()} · Rel{" "}
-                  {Math.round(facility.cooling_reliability * 100)}%
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-danger"
-                  disabled={!facility.operational || busy}
-                  onClick={() => onTriggerOutage(facility.facility_id)}
-                >
-                  <ZapOff size={14} />
-                  {facility.operational ? "Simulate Power Outage" : "Hub Offline"}
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ minBlockSize: "28px", padding: "3px 8px", fontSize: "12px" }}
+                    disabled={busy || facility.total_capacity <= facility.occupied_capacity}
+                    onClick={() =>
+                      onAdjustCapacity(facility.facility_id, facility.total_capacity - 1)
+                    }
+                    title="Decrease simulated hub bay capacity"
+                  >
+                    <Minus size={12} />
+                    Bay
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ minBlockSize: "28px", padding: "3px 8px", fontSize: "12px" }}
+                    disabled={busy || facility.total_capacity >= 10}
+                    onClick={() =>
+                      onAdjustCapacity(facility.facility_id, facility.total_capacity + 1)
+                    }
+                    title="Increase simulated hub bay capacity"
+                  >
+                    <Plus size={12} />
+                    Bay
+                  </button>
+                </div>
+
+                {facility.operational ? (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    disabled={busy}
+                    onClick={() => onTriggerOutage(facility.facility_id)}
+                  >
+                    <ZapOff size={14} />
+                    Simulate Outage
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={busy}
+                    onClick={() => onRestoreFacility(facility.facility_id)}
+                  >
+                    <RotateCcw size={14} />
+                    Restore Hub
+                  </button>
+                )}
               </div>
             </section>
           );
@@ -199,20 +246,19 @@ export function HubCapacityView({
         <div className="card-header">
           <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <Activity size={15} color="var(--accent)" />
-            Incident &amp; Replanning Timeline
+            Incident &amp; Replanning Decision History
           </h2>
-          <span className="card-meta">{eventLog.length} recorded events</span>
+          <span className="card-meta">{decisionHistory.length} backend records</span>
         </div>
         <div style={{ padding: "14px 18px", display: "flex", flexDirection: "column", gap: "10px" }}>
-          {eventLog.length === 0 ? (
+          {decisionHistory.length === 0 ? (
             <p style={{ margin: 0, fontSize: "13px", color: "var(--text-sub)" }}>
-              No disruptions or dispatches triggered yet. Simulate a hub power outage above or
-              dispatch a rescue from Live Dispatch to see automatic replanning in action.
+              No decisions recorded yet.
             </p>
           ) : (
-            eventLog.map((entry) => (
+            [...decisionHistory].reverse().map((entry) => (
               <div
-                key={entry.id}
+                key={`${entry.step_index}-${entry.trigger}`}
                 style={{
                   display: "flex",
                   alignItems: "baseline",
@@ -220,23 +266,31 @@ export function HubCapacityView({
                   gap: "14px",
                   padding: "10px 12px",
                   borderRadius: "10px",
-                  background: "rgba(255, 255, 255, 0.025)",
+                  background: "var(--surface-subtle)",
                   border: "1px solid var(--border)",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                   <AlertTriangle
                     size={14}
-                    color={entry.kind === "disruption" ? "var(--amber)" : "var(--green-fg)"}
+                    color={
+                      entry.trigger.includes("OUTAGE") || entry.trigger.includes("FAILURE")
+                        ? "var(--amber)"
+                        : "var(--accent)"
+                    }
                   />
                   <div>
-                    <div style={{ fontSize: "13.5px", fontWeight: 600 }}>{entry.title}</div>
+                    <div style={{ fontSize: "13px", fontWeight: 600 }}>
+                      Step {entry.step_index} · {entry.trigger}
+                    </div>
                     <div style={{ fontSize: "12.5px", color: "var(--text-sub)" }}>
-                      {entry.detail}
+                      {entry.summary}
                     </div>
                   </div>
                 </div>
-                <span className="card-meta mono">{entry.timestamp}</span>
+                <span className="card-meta mono">
+                  t+{Math.round(entry.sim_minute)}m · {entry.rescued_count} rescues
+                </span>
               </div>
             ))
           )}

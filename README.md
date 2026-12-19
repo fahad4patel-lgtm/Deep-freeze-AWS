@@ -1,200 +1,195 @@
-# DEEPFREEZE ❄️
+# DEEPFREEZE
+
 ### Don't just detect the failure. Decide how to prevent the loss.
 
-**An uncertainty-aware cold chain rescue intelligence system for predictive risk assessment, optimised shipment allocation and adaptive rescue planning.**
+**An uncertainty-aware cold-chain rescue intelligence platform for predictive thermal risk estimation, capacity-constrained rescue allocation, minimal-disruption replanning, and ground-truth benchmarking.**
 
-> Built for AWS Winter Hacks 2026.
+> Built for **AWS Winter Hacks 2026** | Team `[Nexora]`
 
 ---
 
-## 🌍 Overview
+## 1. Project Overview & Problem Statement
 
-Temperature sensitive consignments are at risk if the transport conditions become unstable. A delayed vehicle, a failing cooling system or a disconnected sensor can turn a fairly straightforward consignment into a potential loss.
+Temperature-sensitive shipments (mRNA vaccines, chilled biologics, frozen plasma, and perishables) lose millions of dollars when transit refrigeration degrades, cellular telemetry cuts out, or highway delays erode safety margins.
 
-Traditional monitoring just detects problems. DEEPFREEZE is aiming to do something more.
+Traditional cold-chain dashboards suffer from three failure modes:
+1. **Reactive Thresholding:** Alerts trigger only *after* cargo exceeds `[min_temp_c, max_temp_c]` or drops dark, ignoring thermal inertia and uncertainty.
+2. **Uncoordinated Dispatch:** Greedy "send to nearest hub" routing causes bay double-bookings and wastes scarce cold-storage slots on low-value or unrecoverable trucks.
+3. **Brittle Replanning:** When a hub loses power, naive re-solvers needlessly reshuffle unaffected trucks already en route.
 
-It calculates the probability of temperature breaches, assesses the various shipment risks, allocates the limited cold store capacity and produces alternative rescue plans where appropriate in the event of changing circumstances.
+## 2. Proposed Solution & Core Capabilities
 
-## 🎯 Problem Statement
+DEEPFREEZE behaves as a single integrated decision platform combining four layers:
+- **Uncertainty-Aware Risk Engine:** Kalman-weighted trend inference + Monte Carlo Newton-cooling trajectories yielding P10–P90 time-to-breach intervals, breach probabilities, and prediction confidence.
+- **Global Min-Cost Rescue Allocation:** SciPy Hungarian assignment (`linear_sum_assignment`) over discrete compatible hub bay slots (`0` over-allocations).
+- **Explicit Assignment Lifecycle & Minimal-Disruption Replanning:** Tracks `PENDING`, `COMMITTED`, `DISRUPTED`, `COMPLETED`, and `FAILED` states, preserves unaffected commitments with switch penalties, records structured decision history, and generates 6-part decision explanations.
+- **Reproducible Simulator, Operational Replay & What-If Sandbox:** Evaluates strategies against hidden ground truth without leakage (`ground_truth` strictly isolated from `RiskEngine`), supports 5-minute corridor stepping, replay frame scrubbing, and live what-if stress testing.
 
-Cold-chain logistics operators face three interconnected challenges:
+---
 
-- Uncertainty: sensor readings may be noisy, delayed or simply not available.
-- Limited resources: you can have multiple shipments all vying for the same rescue facilities.
-- Changing conditions: facility availability, vehicle delays and sensor failures can all render the current plan invalid.
+## 3. System Architecture
 
-DEEPFREEZE deals with these issues via an integrated decision support system.
+```text
+React 18 + Vite Operational UI (S3 + CloudFront OAC)
+        |
+Amazon API Gateway (HTTP API v2, /{proxy+})
+        |
+AWS Lambda Container Image (Python 3.12 + Mangum + FastAPI)
+   ├── RiskEngine        (Monte Carlo thermal trajectories & P10-P90 TTB)
+   ├── AllocationEngine  (SciPy Hungarian min-cost bay assignment)
+   ├── RescuePlanner     (Commit locking, backups, explainability, replanning)
+   └── BenchmarkEngine   (Ground-truth eval, calibration, regime & ablations)
+        |
+        ├── Amazon DynamoDB (Single-Table: PK=SCN#<id>|BENCHMARK, SK=LATEST)
+        └── Amazon S3       (Optional benchmark JSON report archival)
+```
 
-## 💡 Key Features
+---
 
-### 1. Uncertainty-Aware Risk Prediction
-- Time to temperature breach is a range.
-- Uses Monte Carlo simulation to assess possible temperature trajectories.
-- Accounts for noisy and missing sensor data.
-- Calculates an estimated probability of breach and level of confidence.
+## 4. Mathematical & Algorithmic Methodology
 
-### 2. Multi-Shipment Rescue Allocation
-- Models the shipment to facility allocation as an assignment problem.
-- Uses min-cost matching to optimise the available rescue capacity.
-- Shipment risk, priority, facility compatibility and travel time.
+### 4.1 Thermal Physics & Temperature Prediction ([risk_engine.py](backend/deepfreeze/risk_engine.py))
+- **Dynamics:** Thermostat-clamped Newton cooling with compressor degradation:
+  $$\dot{T} = k (T_{\text{amb}} - T) - \min\Big(h \cdot C_{\max},\ \max\big(0,\, k(T_{\text{amb}} - T) + 0.12 (T - T_{\text{target}})\big)\Big)$$
+  where $k$ is insulation loss rate ($\text{min}^{-1}$), $C_{\max}$ is cooling power ($^\circ\text{C}/\text{min}$), and $h \in [0, 1]$ is latent cooling health.
+- **Trend & Belief Filtering:** Recency-weighted regression ($\tau = 7.5\text{m}$ nominal, $16\text{m}$ noisy) with noise-shrunk slope and Kalman-inspired smoothing between latest reading and smoothed regression estimate.
+- **Monte Carlo Rollout:** Samples initial temperature $\mathcal{N}(\hat{T}_0, \sigma_T^2)$, insulation $k$, cooling capacity, latent health $h$, continuous mechanical degradation, and Wiener process noise ($0.065\sqrt{\Delta t}$) across $N$ trajectories (`step = 5m`, `horizon = 120m`). Outputs empirical P10/P50/P90 first-passage breach times and trajectory bands.
+- **Model Assumptions:** Assumes single-zone lumped thermal capacitance, uncorrelated additive Gaussian sensor noise, and piecewise-constant ambient temperature over the 2-hour horizon.
 
-### 3. Adaptive Rescue Planning
-- Produces primary and backup rescue options.
-- Recalculates plans should facilities become unavailable.
-- Feasible committed assignments to minimise operational disruption.
+### 4.2 Sensor Failure & Uncertainty Policy (Section 5)
+When `sensor_status == DISCONNECTED` for $\Delta t_{\text{stale}}$ minutes:
+1. Last valid measurement is preserved rather than discarded.
+2. Staleness increases initial variance ($\sigma_{\text{stale}} = 0.048 \cdot \Delta t_{\text{stale}}$) and latent cooling-health uncertainty ($\sigma_h \in [0.24, 0.40]$), adding a conservative passive-drift prior (`0.10 * passive_rate * staleness`).
+3. Silent trucks are **never** assumed healthy and **never** automatically rescued blindly: the allocation solver balances uncertain spoilage loss against bay opportunity cost.
 
-### 4. Simulation & Benchmarking
-- Maintains the underlying ground truth temperature data.
-- DEEPFREEZE compared against nearest facility and urgency first baselines.
-- Assesses reproducible scenarios using fixed random seeds.
-- Reports on actual rescue outcomes and performance.
+### 4.3 Multi-Shipment Allocation Objective ([allocation_engine.py](backend/deepfreeze/allocation_engine.py))
+Let $i \in \{1,\dots,M\}$ index shipments and $s \in \text{Slots}$ index expanded single-bay slots across operational facilities ($|S_j| = \text{available\_capacity}_j$), plus one `CONTINUE_ROUTE` option per shipment. We minimize global expected fleet cost via exact Hungarian `linear_sum_assignment`:
 
-## ⚙️ Technology Stack
+$$\min_{x_{is} \in \{0,1\}} \sum_{i} \left[ x_{i,\text{cont}} \big(\mathbb{E}[L_i^{\text{unrescued}}] + P^{\text{lock}}_i\big) + \sum_{s \in \text{Slots}(j)} x_{is} \Big(p^{\text{arr}}_{ij} V_i \cdot \gamma(p_i) + H_j + c_{\tau}\tau_{ij} + \mathbb{I}_{j \neq j^{\text{prev}}_i} P^{\text{lock}}_i\Big) \right]$$
+
+where:
+- $p^{\text{arr}}_{ij} = P(\text{breach before arrival } \tau_{ij} + \text{jitter}) \cup (1 - \text{reliability}_j)\cdot 0.12$ (fraction)
+- $V_i$: cargo value ($\text{USD}$); $\gamma(p_i) = \min(1.0, 0.85 + 0.03 p_i)$ severity factor for priority $p_i \in \{1..5\}$
+- $H_j$: facility handling cost ($\text{USD}$, $\$950\text{--}\$1,800$); $c_{\tau} = \$18/\text{min}$ diversion travel cost; $\tau_{ij}$ road travel time ($\text{min}$, circuity `1.22`)
+- **Hard Constraints Enforced:** Compatibility (`supported_cargo_types` + `[min_storage_temp_c, max_storage_temp_c]`), strict bay capacity ($0$ over-allocations), and minimum $\$500$ net savings gate (`min_net_savings_usd`) for new rescues.
+- **Replanning Lock ($P^{\text{lock}}_i$):** $\$3,500$ switch penalty for `PENDING` prior assignments; $\$12,000$ commitment lock for operator-`COMMITTED` dispatches when feasible.
+- **Backup Contingency Policy:** Backup options record best secondary compatible hubs (flagging open vs. rebalance bays) *without* locking spare capacity idle so active trucks are not starved.
+
+### 4.4 Ground-Truth Evaluation & Rescue Definition ([simulator.py](backend/deepfreeze/simulator.py), [benchmark.py](backend/deepfreeze/benchmark.py))
+- **Strict Separation:** `RiskEngine`, baselines, and `AllocationEngine` never read `shipment.ground_truth`.
+- **Definition of Successful Rescue:** A shipment assigned `RESCUE` to facility $j$ counts as successfully rescued if and only if hidden physics simulation over `travel_time_min + bay_wait_penalty` maintains $T_{\text{true}}(t) \in [T_{\min}, T_{\max}]$ continuously until arrival.
+- **Financial Loss Assumptions:** Cargo loss is modeled as $V_i \cdot \min(1.0, 0.85 + 0.03 p_i)$ on ground-truth thermal excursion plus actual facility handling and diversion transit costs (`$18/min`), matching observable risk assumptions honestly across all three strategies.
+
+---
+
+## 5. Reproducible Benchmarks, Calibration & Ablation Results
+
+Verified live via `python backend/run_benchmark.py` across **50 scenarios (`seeds 42..91`, 600 shipments, 426 ground-truth at-risk)** including mid-flight contended `FACILITY_OUTAGE` tests:
+
+### 5.1 Strategy Comparison (50 Scenarios)
+
+| Strategy | Rescued / At-Risk | Failed Rescues | Breaches | Op. Loss (USD) | 95% CI / Scn | Conflicts | Avg Drive | Replan Stability |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **DEEPFREEZE Min-Cost** | **392 / 426** | 159 | **195** | **\$43,175,580** | ±\$157,299 | **0** | 24.3m | 82.1% |
+| Baseline: Nearest Available | 107 / 426 | 98 | 371 | \$98,704,275 | ±\$177,215 | 7 | 19.1m | 98.8% |
+| Baseline: Urgency-First Greedy | 106 / 426 | 99 | 372 | \$98,935,434 | ±\$176,692 | 0 | 18.7m | 92.5% |
+
+*DEEPFREEZE rescues **3.6x more at-risk shipments** (**392 vs. 106–107**) and prevents **\$55.5M–\$55.8M (~56%)** in operational losses with **zero bay conflicts**.*
+
+### 5.2 Controlled Ablation Study (15 Scenarios)
+
+| Variant | Rescued | Breaches | Op. Loss (USD) | Conflicts | Stability |
+|---|---:|---:|---:|---:|---:|
+| **Full DEEPFREEZE** | **109** | **65** | **\$15,505,588** | **0** | 73.8% |
+| Ablation: No Sensor Uncertainty | 105 | 67 | \$16,035,333 | 0 | 76.9% |
+| Ablation: Unpenalized Replan (`switch=$0`) | 109 | 65 | \$15,505,588 | 0 | 70.4% |
+| Ablation: Greedy Capacity Dispatch | 30 | 118 | \$31,168,607 | 0 | 94.4% |
+
+### 5.3 Empirical Prediction Validation (240 Shipments)
+- **Current Temperature MAE:** `0.457 C`
+- **+30 min Forecast MAE:** `1.781 C`
+- **Brier Score:** `0.2134` (`Nominal sensors: 0.1531`, `Disconnected sensors: 0.2815`)
+- **80% P10–P90 Interval Coverage:** `75.0%`
+
+### 5.4 Scenario Regime Breakdown (50 Scenarios)
+- **Heavy Sensor Outages (>=3 dark trucks, 28 scenarios):** DEEPFREEZE rescued **226** (`$21.29M` loss) vs. Greedy **52** (`$52.99M`) & Nearest **52**.
+- **Standard Contention (22 scenarios):** DEEPFREEZE rescued **166** (`$21.88M` loss) vs. Greedy **54** (`$45.94M`) & Nearest **55**.
+
+---
+
+## 6. Technology Stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18 + Vite (4 Curated Themes) |
-| Mapping | Projected Operational SVG Corridor Map |
-| Backend | Python (FastAPI + NumPy + SciPy) |
-| Containers | Docker + Docker Compose + Nginx + DynamoDB Local |
-| Cloud API & Hosting | Amazon API Gateway (HTTP API) + S3 + CloudFront (OAC) |
-| Compute | AWS Lambda Container Image (`Mangum` ASGI adapter) |
-| Database | Amazon DynamoDB (Single-Table Design) |
-| Simulation | Monte Carlo (Kalman-weighted belief + Newton thermal ODE) |
-| Optimization | Global Min-Cost Assignment (Hungarian algorithm) |
+| Frontend | React 18, Vite 6, Lucide Icons, Vitest + React Testing Library |
+| Backend & Optimization | Python 3.12+, FastAPI, Pydantic v2, Uvicorn, NumPy, SciPy (`linear_sum_assignment`), Rich |
+| AWS Compute & API | Amazon API Gateway (HTTP API v2), AWS Lambda Container (`public.ecr.aws/lambda/python:3.12` + `Mangum`) |
+| Persistence & Storage | Amazon DynamoDB (Single-Table `PK`/`SK`, `Boto3`), Amazon S3 (SPA + optional report archive), CloudFront (OAC) |
+| Containers & CI/CD | Docker, Docker Compose (`amazon/dynamodb-local`, Nginx), AWS SAM (`infra/template.yaml`), GitHub Actions (AWS OIDC) |
 
-## 🏗️ System Architecture
+---
 
-```text
-                DEEPFREEZE
-                     |
-             React Dashboard
-                     |
-               API Gateway
-                     |
-                AWS Lambda
-                     |
-          -----------------------
-          |          |          |
-       Risk       Allocation   Rescue
-      Engine       Engine      Planner
-          |          |          |
-          -----------------------
-                     |
-               DynamoDB
-                     |
-           Simulation & Metrics
-```
+## 7. API Endpoints ([api.py](backend/deepfreeze/api.py))
 
-## 🧠 Core Engineering
+| Method & Path | Purpose |
+|---|---|
+| `GET /health` | Live runtime (`uvicorn-local` / `aws-lambda`), DynamoDB/local storage backend, S3 bucket, region |
+| `POST /scenarios/generate` | Generate deterministic crisis scenario, Monte Carlo risks, min-cost plan, initial replay frame |
+| `GET /scenarios/{id}` | Retrieve persisted scenario bundle, decision history, and replay frames |
+| `POST /scenarios/{id}/commit` | Commit an operator-approved rescue dispatch (`PENDING` -> `COMMITTED`) |
+| `POST /scenarios/{id}/step` | Advance simulated fleet positions, thermal physics, and telemetry by `dt_min` |
+| `POST /scenarios/{id}/disrupt` | Inject `FACILITY_OUTAGE`, `SENSOR_BLACKOUT`, `COOLING_FAILURE`, or `TRAFFIC_DELAY` & replan |
+| `POST /scenarios/{id}/whatif` | Sandbox controls (`ADJUST_CAPACITY`, `RESTORE_FACILITY`, `SET_PRIORITY`, `SET_SENSOR_MODE`, etc.) |
+| `GET /scenarios/{id}/replay` | Return bounded simulation replay timeline and decision records |
+| `POST /scenarios/{id}/compare` | Run head-to-head ground-truth comparison on active scenario |
+| `POST /benchmarks/run`, `GET /benchmarks/latest` | Execute or fetch multi-seed benchmark (10–100 seeds), calibration, and ablations |
+| `GET /validation/calibration` | Empirical MAE, Brier score, and P10–P90 prediction coverage report |
 
-**Risk estimation:** Monte Carlo simulation with uncertainty aware temperature forecasting.
+---
 
-**Resource Allocation:** Minimum cost shipment to facility assignment subject to capacity and compatibility constraints.
+## 8. Running, Testing & Deploying
 
-**Decision Evaluation:** Expected loss optimisation and comparison against the baseline strategies.
-
-**Replanning:** Minimal disruption reassignment when the existing rescue plans are no longer feasible.
-
-## 📊 Performance Evaluation
-
-DEEPFREEZE is evaluated against two baseline strategies:
-
-1. Nearest Available Facility.
-2. Urgency-First Greedy Allocation.
-
-Evaluation metrics include:
-
-- Successfully rescued shipments.
-- Temperature-breach incidents.
-- Estimated operational losses.
-- Facility capacity conflicts.
-- Average rescue intervention time.
-- Replanning stability.
-
-### Reproducible Benchmark Results (50 Scenarios, Seeds `42..91`, 600 Shipments / 420 At-Risk)
-
-Evaluated via `python backend/run_benchmark.py` against hidden physical ground truth (including mid-flight `FACILITY_OUTAGE` disruption replanning):
-
-| Strategy | Rescued | Breaches | Operational Loss (USD) | Capacity Conflicts | Avg Time (min) | Replan Stability |
-|---|---:|---:|---:|---:|---:|---:|
-| **DEEPFREEZE Min-Cost** | **244** | **257** | **\$59,242,096** | **0** | 22.8 | 86.8% |
-| Baseline: Nearest Available | 112 | 364 | \$97,172,964 | 8 | 19.0 | 99.0% |
-| Baseline: Urgency-First Greedy | 110 | 366 | \$97,449,775 | 0 | 18.6 | 94.3% |
-
-*Across 50 randomized cold-chain crises, DEEPFREEZE rescues **2.2x more shipments (244 vs. 110–112)** and prevents **\$37.9M–\$38.2M (~39%) in operational cargo loss** while maintaining **zero hub capacity conflicts**.*
-
-## ☁️ Built on AWS
-
-DEEPFREEZE uses AWS for the cloud computing, API communication and for persistent operational data.
-
-The app shows how a serverless infrastructure can underpin a responsive logistics decision support system.
-
-## 🚀 Getting Started
-
-### 1. Run Tests & Reproducible Benchmarks (Python)
-
+### Local Development
 ```powershell
-# Run the full test suite (risk engine, min-cost solver, benchmarks, API, Lambda adapter)
+# 1. Install backend + dev deps & run all tests
+pip install -e ".[aws,dev]"
 python -m pytest -v tests/
-
-# Run the 10-seed ground-truth benchmark CLI report
 python backend/run_benchmark.py
-```
 
-### 2. Run the Full-Stack Dashboard Locally
-
-Start the FastAPI backend (port `8000`) and React + Leaflet dashboard (port `5173`):
-
-```powershell
-# Terminal 1: Backend API
+# 2. Backend API (port 8000)
 python -m uvicorn deepfreeze.api:app --app-dir backend --host 127.0.0.1 --port 8000
 
-# Terminal 2: Frontend Dashboard
-cd frontend
-npm install
-npm run dev
+# 3. Frontend UI & Component Tests (port 5173)
+npm --prefix frontend install
+npm --prefix frontend test
+npm --prefix frontend run build
+npm --prefix frontend run dev
 ```
 
-Then open `http://localhost:5173` in your browser.
-
-### 3. Run the Full-Stack Platform with Docker (Includes DynamoDB Local)
-
-Start Docker Desktop, then build and launch the full containerized stack (`dynamodb-local` + FastAPI `backend` + Nginx `frontend`):
-
+### Containerized Local AWS Parity (Docker Compose + DynamoDB Local)
 ```powershell
 docker compose up --build
 ```
+Serves Nginx + React at `http://localhost:5173` backed by FastAPI at `http://localhost:8000` and real `amazon/dynamodb-local` (`DEEPFREEZE_DYNAMODB_ENDPOINT=http://dynamodb-local:8000`). Use `docker compose --profile lambda up --build` to test the exact AWS Lambda container image locally on port `9000`.
 
-- Dashboard UI: `http://localhost:5173`
-- Backend API & DynamoDB check: `http://localhost:8000/health` (`storage_backend: "dynamodb:deepfreeze-local-state"`)
-- Optional local AWS Lambda container test: `docker compose --profile lambda up --build` (exposes Lambda Runtime Interface Emulator on port `9000`)
+### Cloud Deployment on AWS (SAM CLI or GitHub Actions OIDC)
+- **GitHub Actions OIDC (Recommended for browser-only cloud deploy):** Configured in [.github/workflows/ci-cd-aws.yml](.github/workflows/ci-cd-aws.yml) (`aws-actions/configure-aws-credentials@v4`, zero static keys).
+- **Local PowerShell SAM Deploy:** Sign in (`aws login` / `aws configure`) with Docker Desktop running and execute `.\infra\deploy-aws.ps1 -StackName deepfreeze-prod -Region us-east-1`.
+- **Environment Variables:** `DEEPFREEZE_DYNAMODB_TABLE`, `DEEPFREEZE_DYNAMODB_ENDPOINT` (local Docker only), `DEEPFREEZE_REPORTS_BUCKET` (optional S3 reports archive), `DEEPFREEZE_CORS_ORIGINS`, `VITE_API_BASE_URL`, `AWS_REGION`.
 
-### 4. Deploy Full-Stack to AWS (SAM + Docker + S3/CloudFront)
+---
 
-The full cloud architecture is defined in [infra/template.yaml](infra/template.yaml) (Amazon API Gateway HTTP API + AWS Lambda container image via [infra/Dockerfile](infra/Dockerfile) + Amazon DynamoDB single-table + private S3 bucket fronted by CloudFront OAC).
+## 9. Known Limitations
 
-Prerequisites: **Docker Desktop running**, **AWS CLI v2** (`aws configure`), **AWS SAM CLI**, and **Node.js**.
+1. Travel time uses geodesic haversine distance scaled by `1.22` circuity rather than live turn-by-turn road routing APIs.
+2. Prediction calibration empirical coverage (`75.0%`) reflects non-stationary mid-trajectory fault onset variance and `5m` discrete forecast resolution (`step=5m`) rather than an exact 80.0% parametric guarantee.
+3. Live AWS cloud resources in [infra/template.yaml](infra/template.yaml) are SAM-validated locally (`sam validate --lint`), while live cloud deployment awaits AWS account credentials (`aws login` or GitHub OIDC `AWS_ROLE_ARN`).
 
-```powershell
-# Automated full-stack deploy (builds Lambda container, deploys SAM stack, builds & syncs React SPA to S3/CloudFront)
-.\infra\deploy-aws.ps1 -StackName deepfreeze-prod -Region us-east-1
-```
+---
 
-## 🎥 Demo
+## 10. AI Tools Used, Open-Source Credits & Disclaimer
 
-Coming soon.
-
-## 🛠️ Submission Writeup, Credits & AI Disclosure
-
-- Full project writeup, external library attributions, AI tooling disclosure, and the 3-minute demo script are documented in [SUBMISSION.md](SUBMISSION.md).
-
-## ⚠️ Disclaimer
-
-DEEPFREEZE is a hackathon prototype which uses simulated shipment telemetry and temperature profiles. The predictions and recommendations it generates are purely experimental and have not been validated in any way for real world pharmaceutical storage, transport or safety related decisions.
-
-## 👨‍💻 Team
-
-**Team Name:** [Nexora]
-
-**Hackathon:** AWS Winter Hacks 2026
+- **AI Coding Tools:** Built with assistance from **Google Antigravity** for iterative code engineering, FastAPI/DynamoDB/SAM infrastructure integration, UI refactoring, and test generation. See [SUBMISSION.md](SUBMISSION.md) for the full 3-minute demonstration script and writeup.
+- **Third-Party Dependencies:** FastAPI (MIT), Pydantic (MIT), NumPy (BSD-3-Clause), SciPy (BSD-3-Clause), Uvicorn (BSD-3-Clause), Mangum (MIT), Boto3 (Apache-2.0), Rich (MIT), Pytest (MIT), React (MIT), Vite (MIT), Lucide Icons (ISC), Vitest (MIT), React Testing Library (MIT), Nginx (BSD-2-Clause).
+- **Disclaimer:** DEEPFREEZE is a **simulation-based operational decision-support prototype** built with synthetic shipment telemetry and simplified thermal ODEs. It has not been validated for clinical, regulatory, or real-world pharmaceutical product disposition decisions.
+- **Team:** `[Nexora]` — AWS Winter Hacks 2026

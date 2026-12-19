@@ -25,6 +25,7 @@ export function RescueMap({
   assignmentsById,
   selectedShipmentId,
   onSelectShipment,
+  onSelectFacility,
   palette = THEMES[DEFAULT_THEME_ID],
 }) {
   const projected = useMemo(() => {
@@ -238,7 +239,11 @@ export function RescueMap({
 
           if (isTarget) {
             return (
-              <g key={fac.facility_id}>
+              <g
+                key={fac.facility_id}
+                className={onSelectFacility ? "map-node" : undefined}
+                onClick={onSelectFacility ? () => onSelectFacility(fac.facility_id) : undefined}
+              >
                 <circle
                   cx={pt.x}
                   cy={pt.y}
@@ -298,7 +303,11 @@ export function RescueMap({
           const labelW = Math.max(88, labelText.length * 7 + 16);
 
           return (
-            <g key={fac.facility_id}>
+            <g
+              key={fac.facility_id}
+              className={onSelectFacility ? "map-node" : undefined}
+              onClick={onSelectFacility ? () => onSelectFacility(fac.facility_id) : undefined}
+            >
               <circle
                 cx={pt.x}
                 cy={pt.y}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
@@ -13,6 +14,8 @@ from typing import Any
 
 from deepfreeze.models import (
     BenchmarkReport,
+    DecisionRecord,
+    ReplayFrame,
     RescuePlan,
     RiskAssessment,
     Scenario,
@@ -20,7 +23,7 @@ from deepfreeze.models import (
 
 
 class PlanBundle:
-    """Stored operational state combining scenario snapshot, assessments, and rescue plan."""
+    """Stored operational state combining snapshot, risk, plan, decision history, and replay."""
 
     def __init__(
         self,
@@ -28,19 +31,29 @@ class PlanBundle:
         assessments: list[RiskAssessment],
         plan: RescuePlan,
         updated_at_iso: str | None = None,
+        decision_history: list[DecisionRecord] | None = None,
+        replay_frames: list[ReplayFrame] | None = None,
     ) -> None:
         self.scenario = scenario
         self.assessments = assessments
         self.plan = plan
         self.updated_at_iso = updated_at_iso or datetime.now(timezone.utc).isoformat()
+        self.decision_history = decision_history or []
+        self.replay_frames = replay_frames or []
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
+    def to_dict(self, include_replay: bool = True) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "scenario": self.scenario.model_dump(),
             "assessments": [a.model_dump() for a in self.assessments],
             "plan": self.plan.model_dump(),
             "updated_at_iso": self.updated_at_iso,
+            "decision_history": [d.model_dump() for d in self.decision_history],
         }
+        if include_replay:
+            payload["replay_frames"] = [f.model_dump() for f in self.replay_frames[-12:]]
+        else:
+            payload["replay_frames"] = []
+        return payload
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PlanBundle:
@@ -51,6 +64,13 @@ class PlanBundle:
             ],
             plan=RescuePlan.model_validate(data["plan"]),
             updated_at_iso=data.get("updated_at_iso"),
+            decision_history=[
+                DecisionRecord.model_validate(d)
+                for d in data.get("decision_history", [])
+            ],
+            replay_frames=[
+                ReplayFrame.model_validate(f) for f in data.get("replay_frames", [])
+            ],
         )
 
 
@@ -84,9 +104,10 @@ class StateRepository(ABC):
 
 
 class LocalStateRepository(StateRepository):
-    """In-memory repository with optional JSON file persistence for local development."""
+    """Thread-safe in-memory repository with atomic JSON persistence for local dev."""
 
     def __init__(self, state_file: Path | None = None) -> None:
+        self._lock = threading.RLock()
         self._bundles: dict[str, PlanBundle] = {}
         self._benchmark: BenchmarkReport | None = None
         self._state_file = state_file
@@ -99,49 +120,58 @@ class LocalStateRepository(StateRepository):
 
     def _load(self) -> None:
         assert self._state_file is not None
-        raw = json.loads(self._state_file.read_text(encoding="utf-8"))
-        for sid, payload in raw.get("bundles", {}).items():
-            self._bundles[sid] = PlanBundle.from_dict(payload)
-        if raw.get("benchmark"):
-            self._benchmark = BenchmarkReport.model_validate(raw["benchmark"])
+        with self._lock:
+            raw = json.loads(self._state_file.read_text(encoding="utf-8"))
+            for sid, payload in raw.get("bundles", {}).items():
+                self._bundles[sid] = PlanBundle.from_dict(payload)
+            if raw.get("benchmark"):
+                self._benchmark = BenchmarkReport.model_validate(raw["benchmark"])
 
     def _flush(self) -> None:
         if self._state_file is None:
             return
-        self._state_file.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "bundles": {sid: b.to_dict() for sid, b in self._bundles.items()},
-            "benchmark": self._benchmark.model_dump() if self._benchmark else None,
-        }
-        self._state_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        with self._lock:
+            self._state_file.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "bundles": {sid: b.to_dict() for sid, b in self._bundles.items()},
+                "benchmark": self._benchmark.model_dump() if self._benchmark else None,
+            }
+            tmp_file = self._state_file.with_suffix(".tmp")
+            tmp_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            os.replace(tmp_file, self._state_file)
 
     def save_bundle(self, bundle: PlanBundle) -> None:
-        self._bundles[bundle.scenario.scenario_id] = bundle
-        self._flush()
+        with self._lock:
+            self._bundles[bundle.scenario.scenario_id] = bundle
+            self._flush()
 
     def get_bundle(self, scenario_id: str) -> PlanBundle | None:
-        return self._bundles.get(scenario_id)
+        with self._lock:
+            return self._bundles.get(scenario_id)
 
     def list_scenario_summaries(self) -> list[dict[str, Any]]:
-        return [
-            {
-                "scenario_id": b.scenario.scenario_id,
-                "name": b.scenario.name,
-                "seed": b.scenario.seed,
-                "shipments": len(b.scenario.shipments),
-                "rescued_count": b.plan.rescued_count,
-                "updated_at_iso": b.updated_at_iso,
-            }
-            for b in self._bundles.values()
-        ]
+        with self._lock:
+            return [
+                {
+                    "scenario_id": b.scenario.scenario_id,
+                    "name": b.scenario.name,
+                    "seed": b.scenario.seed,
+                    "shipments": len(b.scenario.shipments),
+                    "rescued_count": b.plan.rescued_count,
+                    "updated_at_iso": b.updated_at_iso,
+                }
+                for b in self._bundles.values()
+            ]
 
     def save_benchmark(self, report: BenchmarkReport) -> None:
-        self._benchmark = report
-        self._flush()
+        with self._lock:
+            self._benchmark = report
+            self._flush()
         archive_benchmark_to_s3(report)
 
     def get_latest_benchmark(self) -> BenchmarkReport | None:
-        return self._benchmark
+        with self._lock:
+            return self._benchmark
 
 
 def _to_dynamodb_value(obj: Any) -> Any:
@@ -226,6 +256,10 @@ class DynamoDBRepository(StateRepository):
 
     def save_bundle(self, bundle: PlanBundle) -> None:
         sid = bundle.scenario.scenario_id
+        # Guard against DynamoDB 400KB item size ceiling if long replay histories accumulate
+        bundle_dict = bundle.to_dict(include_replay=True)
+        if len(json.dumps(bundle_dict)) > 320_000:
+            bundle_dict = bundle.to_dict(include_replay=False)
         item = _to_dynamodb_value(
             {
                 "PK": f"SCN#{sid}",
@@ -237,7 +271,7 @@ class DynamoDBRepository(StateRepository):
                 "shipments_count": len(bundle.scenario.shipments),
                 "rescued_count": bundle.plan.rescued_count,
                 "updated_at_iso": bundle.updated_at_iso,
-                "payload": bundle.to_dict(),
+                "payload": bundle_dict,
             }
         )
         self._table.put_item(Item=item)

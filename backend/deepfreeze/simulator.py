@@ -19,6 +19,7 @@ from deepfreeze.models import (
     Shipment,
     TelemetryReading,
     ThermalDynamics,
+    WhatIfAdjustment,
     haversine_km,
 )
 
@@ -344,17 +345,21 @@ def _simulate_history(
                     dt_min=5.0,
                 )
             ) + float(rng.normal(0.0, 0.09))
-            # Keep active rescue candidates inside safe bounds prior to decision time t=0
-            # so scenarios test actionable rescue triage rather than already-spoiled cargo.
-            band = max_temp_c - min_temp_c
-            upper_cap = max_temp_c - 0.25 * band
-            lower_cap = min_temp_c + 0.15 * band
-            if true_temp > upper_cap:
-                true_temp = upper_cap - float(rng.uniform(0.05, 0.25))
-            elif true_temp < lower_cap:
-                true_temp = lower_cap + float(rng.uniform(0.05, 0.25))
-
+            # Advance physically without clamping individual points so slope reflects true physics
         true_temps_at_ts.append(true_temp)
+
+    # Shift history + endpoint uniformly if pre-t=0 drift crossed upper/lower triage margin
+    # so shipments begin actionable (inside safe band) while preserving physical dy/dt slope.
+    band = max_temp_c - min_temp_c
+    upper_cap = max_temp_c - 0.22 * band
+    lower_cap = min_temp_c + 0.15 * band
+    end_temp = true_temps_at_ts[-1]
+    if end_temp > upper_cap:
+        shift = (end_temp - upper_cap) + float(rng.uniform(0.05, 0.25))
+        true_temps_at_ts = [t - shift for t in true_temps_at_ts]
+    elif end_temp < lower_cap:
+        shift = (lower_cap - end_temp) + float(rng.uniform(0.05, 0.25))
+        true_temps_at_ts = [t + shift for t in true_temps_at_ts]
 
     history: list[TelemetryReading] = []
     for ts, t_val in zip(timestamps, true_temps_at_ts):
@@ -554,6 +559,78 @@ def apply_disruption(scenario: Scenario, event: DisruptionEvent) -> Scenario:
     return updated
 
 
+def apply_whatif_adjustment(scenario: Scenario, adj: WhatIfAdjustment) -> Scenario:
+    """Apply an explicit operator what-if simulation sandbox adjustment cleanly."""
+    updated = copy.deepcopy(scenario)
+
+    if adj.adjustment_type == "ADJUST_CAPACITY":
+        for facility in updated.facilities:
+            if facility.facility_id == adj.target_id:
+                facility.total_capacity = max(
+                    facility.occupied_capacity, int(round(adj.value))
+                )
+                break
+    elif adj.adjustment_type == "RESTORE_FACILITY":
+        for facility in updated.facilities:
+            if facility.facility_id == adj.target_id:
+                facility.operational = True
+                break
+    elif adj.adjustment_type == "SET_PRIORITY":
+        for shipment in updated.shipments:
+            if shipment.shipment_id == adj.target_id:
+                shipment.priority = max(1, min(5, int(round(adj.value))))
+                break
+    elif adj.adjustment_type == "SET_SENSOR_MODE":
+        target_mode = adj.sensor_mode or SensorStatus.DISCONNECTED
+        for shipment in updated.shipments:
+            if shipment.shipment_id == adj.target_id:
+                shipment.sensor_status = target_mode
+                if target_mode == SensorStatus.DISCONNECTED:
+                    shipment.sensor_staleness_min = max(
+                        shipment.sensor_staleness_min, max(10.0, adj.value * 10.0)
+                    )
+                    for r in shipment.telemetry_history:
+                        if r.timestamp_min > -shipment.sensor_staleness_min:
+                            r.observed_temp_c = None
+                elif target_mode == SensorStatus.NOISY:
+                    shipment.sensor_staleness_min = 0.0
+                    shipment.sensor_noise_std_c = round(max(0.75, adj.value * 0.6), 2)
+                else:
+                    shipment.sensor_staleness_min = 0.0
+                    shipment.sensor_noise_std_c = 0.22
+                break
+    elif adj.adjustment_type == "APPLY_DELAY":
+        factor = max(0.1, adj.value)
+        for shipment in updated.shipments:
+            if shipment.shipment_id == adj.target_id:
+                shipment.speed_kmh = max(20.0, round(shipment.speed_kmh / (1.0 + 0.4 * factor), 1))
+                shipment.eta_destination_min = round(
+                    shipment.eta_destination_min * (1.0 + 0.35 * factor), 1
+                )
+                break
+    elif adj.adjustment_type == "COOLING_DEGRADATION":
+        sev = max(0.1, adj.value)
+        for shipment in updated.shipments:
+            if shipment.shipment_id == adj.target_id:
+                if shipment.ground_truth is not None:
+                    shipment.ground_truth.cooling_health = max(
+                        0.0, shipment.ground_truth.cooling_health - 0.45 * sev
+                    )
+                    shipment.ground_truth.degradation_rate_per_min += 0.006 * sev
+                if (
+                    shipment.telemetry_history
+                    and shipment.sensor_status != SensorStatus.DISCONNECTED
+                ):
+                    last = shipment.telemetry_history[-1]
+                    if last.observed_temp_c is not None:
+                        last.observed_temp_c = round(
+                            last.observed_temp_c + 1.2 * sev, 2
+                        )
+                break
+
+    return updated
+
+
 def advance_scenario_step(
     scenario: Scenario,
     plan: RescuePlan,
@@ -664,5 +741,77 @@ def advance_scenario_step(
         shipment.eta_destination_min = round(
             max(5.0, shipment.eta_destination_min - dt_min), 1
         )
+
+    return updated
+
+
+def apply_whatif_adjustment(scenario: Scenario, adj: WhatIfAdjustment) -> Scenario:
+    """Apply an explicit operator what-if simulation sandbox adjustment cleanly."""
+    updated = copy.deepcopy(scenario)
+
+    if adj.adjustment_type == "ADJUST_CAPACITY":
+        for facility in updated.facilities:
+            if facility.facility_id == adj.target_id:
+                facility.total_capacity = max(
+                    facility.occupied_capacity, int(round(adj.value))
+                )
+                break
+    elif adj.adjustment_type == "RESTORE_FACILITY":
+        for facility in updated.facilities:
+            if facility.facility_id == adj.target_id:
+                facility.operational = True
+                break
+    elif adj.adjustment_type == "SET_PRIORITY":
+        for shipment in updated.shipments:
+            if shipment.shipment_id == adj.target_id:
+                shipment.priority = max(1, min(5, int(round(adj.value))))
+                break
+    elif adj.adjustment_type == "SET_SENSOR_MODE":
+        target_mode = adj.sensor_mode or SensorStatus.DISCONNECTED
+        for shipment in updated.shipments:
+            if shipment.shipment_id == adj.target_id:
+                shipment.sensor_status = target_mode
+                if target_mode == SensorStatus.DISCONNECTED:
+                    shipment.sensor_staleness_min = max(
+                        shipment.sensor_staleness_min, max(10.0, adj.value * 10.0)
+                    )
+                    for r in shipment.telemetry_history:
+                        if r.timestamp_min > -shipment.sensor_staleness_min:
+                            r.observed_temp_c = None
+                elif target_mode == SensorStatus.NOISY:
+                    shipment.sensor_staleness_min = 0.0
+                    shipment.sensor_noise_std_c = round(max(0.75, adj.value * 0.6), 2)
+                else:
+                    shipment.sensor_staleness_min = 0.0
+                    shipment.sensor_noise_std_c = 0.22
+                break
+    elif adj.adjustment_type == "APPLY_DELAY":
+        factor = max(0.1, adj.value)
+        for shipment in updated.shipments:
+            if shipment.shipment_id == adj.target_id:
+                shipment.speed_kmh = max(20.0, round(shipment.speed_kmh / (1.0 + 0.4 * factor), 1))
+                shipment.eta_destination_min = round(
+                    shipment.eta_destination_min * (1.0 + 0.35 * factor), 1
+                )
+                break
+    elif adj.adjustment_type == "COOLING_DEGRADATION":
+        sev = max(0.1, adj.value)
+        for shipment in updated.shipments:
+            if shipment.shipment_id == adj.target_id:
+                if shipment.ground_truth is not None:
+                    shipment.ground_truth.cooling_health = max(
+                        0.0, shipment.ground_truth.cooling_health - 0.45 * sev
+                    )
+                    shipment.ground_truth.degradation_rate_per_min += 0.006 * sev
+                if (
+                    shipment.telemetry_history
+                    and shipment.sensor_status != SensorStatus.DISCONNECTED
+                ):
+                    last = shipment.telemetry_history[-1]
+                    if last.observed_temp_c is not None:
+                        last.observed_temp_c = round(
+                            last.observed_temp_c + 1.2 * sev, 2
+                        )
+                break
 
     return updated

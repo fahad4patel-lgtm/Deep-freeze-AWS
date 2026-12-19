@@ -6,6 +6,12 @@ Description: >
   AWS Lambda (Python 3.12 + SciPy/NumPy), DynamoDB Single-Table storage, and
   private S3 + CloudFront (OAC) static dashboard hosting.
 
+Parameters:
+  CorsAllowOrigin:
+    Type: String
+    Default: "*"
+    Description: Allowed CORS origin for API Gateway (set to CloudFront URL in locked production)
+
 Globals:
   Function:
     Timeout: 30
@@ -33,7 +39,7 @@ Resources:
     Properties:
       CorsConfiguration:
         AllowOrigins:
-          - "*"
+          - !Ref CorsAllowOrigin
         AllowMethods:
           - GET
           - POST
@@ -56,10 +62,11 @@ Resources:
         Variables:
           DEEPFREEZE_DYNAMODB_TABLE: !Ref DeepfreezeTable
           DEEPFREEZE_REPORTS_BUCKET: !Ref ReportsBucket
+          DEEPFREEZE_CORS_ORIGINS: !Ref CorsAllowOrigin
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref DeepfreezeTable
-        - S3CrudPolicy:
+        - S3WritePolicy:
             BucketName: !Ref ReportsBucket
       Events:
         ApiProxy:

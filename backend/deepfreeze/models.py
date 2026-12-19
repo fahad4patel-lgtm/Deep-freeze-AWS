@@ -165,11 +165,44 @@ class RiskAssessment(BaseModel):
     reasoning: str
 
 
+class AlternativeFacilityEval(BaseModel):
+    """Evaluation summary of one candidate or rejected facility for decision explainability."""
+
+    facility_id: str
+    facility_name: str
+    status: Literal["SELECTED", "REJECTED"]
+    travel_time_min: float | None = None
+    expected_total_cost_usd: float | None = None
+    rejection_reason: str
+
+
+class DecisionExplanation(BaseModel):
+    """Structured audit breakdown answering why an assignment was made."""
+
+    priority_reason: str
+    selection_reason: str
+    alternatives_considered: list[AlternativeFacilityEval] = Field(default_factory=list)
+    active_constraints: list[str] = Field(default_factory=list)
+    failure_contingency: str
+    reversal_conditions: str
+    sensor_policy_note: str
+
+
+AssignmentState = Literal[
+    "PENDING",
+    "COMMITTED",
+    "DISRUPTED",
+    "COMPLETED",
+    "FAILED",
+]
+
+
 class RescueAssignment(BaseModel):
-    """Rescue decision for one shipment including primary and contingency backup."""
+    """Rescue decision for one shipment including primary, backup, lifecycle state, and rationale."""
 
     shipment_id: str
     action: Literal["RESCUE", "CONTINUE_ROUTE"]
+    state: AssignmentState = "PENDING"
     primary_facility_id: str | None = None
     backup_facility_id: str | None = None
     backup_has_spare_capacity: bool = False
@@ -180,6 +213,7 @@ class RescueAssignment(BaseModel):
     intervention_cost_usd: float = Field(..., ge=0.0)
     expected_net_savings_usd: float
     rationale: str
+    explanation: DecisionExplanation | None = None
 
 
 class RescuePlan(BaseModel):
@@ -211,6 +245,22 @@ class DisruptionEvent(BaseModel):
     severity: float = Field(1.0, ge=0.1, le=5.0)
 
 
+class WhatIfAdjustment(BaseModel):
+    """Deterministic simulation sandbox control for operator stress testing."""
+
+    adjustment_type: Literal[
+        "ADJUST_CAPACITY",
+        "RESTORE_FACILITY",
+        "SET_PRIORITY",
+        "SET_SENSOR_MODE",
+        "APPLY_DELAY",
+        "COOLING_DEGRADATION",
+    ]
+    target_id: str
+    value: float = Field(1.0, ge=0.0, le=20.0)
+    sensor_mode: SensorStatus | None = None
+
+
 class Scenario(BaseModel):
     """Complete cold-chain operational snapshot for planning or benchmarking."""
 
@@ -223,6 +273,33 @@ class Scenario(BaseModel):
     facilities: list[Facility]
 
 
+class DecisionRecord(BaseModel):
+    """Chronological decision entry tracking replan stability and affected shipments."""
+
+    step_index: int
+    sim_minute: float
+    trigger: str
+    summary: str
+    affected_shipments: list[str] = Field(default_factory=list)
+    preserved_commitments: int = 0
+    replanning_stability: float | None = None
+    rescued_count: int = 0
+    capacity_conflicts: int = 0
+
+
+class ReplayFrame(BaseModel):
+    """Point-in-time operational snapshot for simulation replay."""
+
+    frame_index: int
+    sim_minute: float
+    label: str
+    trigger: str
+    is_simulated: bool = True
+    scenario: Scenario
+    assessments: list[RiskAssessment]
+    plan: RescuePlan
+
+
 class StrategyOutcome(BaseModel):
     """Ground-truth evaluation metrics for a single strategy on one or more scenarios."""
 
@@ -231,17 +308,75 @@ class StrategyOutcome(BaseModel):
     at_risk_shipments: int
     rescued_shipments: int
     breach_incidents: int
+    failed_rescues: int = 0
     total_operational_loss_usd: float
+    loss_std_usd: float = 0.0
+    loss_ci95_usd: float = 0.0
+    rescue_rate_mean: float = 0.0
+    rescue_rate_ci95: float = 0.0
     capacity_conflicts: int
     avg_intervention_time_min: float
     replanning_stability: float
 
 
+class StratumPredictionMetrics(BaseModel):
+    """Calibration & temperature error metrics on a single environmental or sensor slice."""
+
+    stratum: str
+    sample_count: int
+    brier_score: float
+    mae_horizon_temp_c: float
+    interval_coverage_80pct: float
+
+
+class PredictionValidationReport(BaseModel):
+    """Empirical validation of Monte Carlo interval coverage, Brier score, and MAE."""
+
+    sample_count: int
+    mae_current_temp_c: float
+    mae_horizon_temp_c: float
+    brier_score: float
+    interval_coverage_80pct: float
+    nominal_brier: float
+    disconnected_brier: float
+    disconnected_mae_c: float
+    ambient_strata: list[StratumPredictionMetrics] = Field(default_factory=list)
+
+
+class ScenarioRegimeMetrics(BaseModel):
+    """Scenario-regime breakdown across normal, outage, sensor gap, and scarce capacity slices."""
+
+    regime: str
+    scenario_count: int
+    deepfreeze_rescued: int
+    greedy_rescued: int
+    nearest_rescued: int
+    deepfreeze_loss_usd: float
+    greedy_loss_usd: float
+    nearest_loss_usd: float
+
+
+class AblationOutcome(BaseModel):
+    """Controlled ablation variant proving contribution of each DEEPFREEZE component."""
+
+    variant_name: str
+    description: str
+    rescued_shipments: int
+    breach_incidents: int
+    total_operational_loss_usd: float
+    capacity_conflicts: int
+    replanning_stability: float
+
+
 class BenchmarkReport(BaseModel):
-    """Reproducible comparison across DEEPFREEZE and baseline strategies."""
+    """Reproducible comparison across DEEPFREEZE, baselines, ablations, and prediction validation."""
 
     benchmark_id: str
     seeds: list[int]
     scenarios_evaluated: int
     outcomes: list[StrategyOutcome]
+    prediction_validation: PredictionValidationReport | None = None
+    regime_breakdown: list[ScenarioRegimeMetrics] = Field(default_factory=list)
+    ablations: list[AblationOutcome] = Field(default_factory=list)
+    failure_cases: list[str] = Field(default_factory=list)
     generated_at_iso: str

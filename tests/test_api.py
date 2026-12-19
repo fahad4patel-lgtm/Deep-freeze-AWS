@@ -77,6 +77,37 @@ def test_api_lifecycle_generate_disrupt_compare_and_benchmark(tmp_path: Path) ->
     )
     assert moved
 
+    # Commit rescue dispatch cleanly and verify decision history + replay endpoints
+    rescued_after_step = [
+        a for a in step_body["plan"]["assignments"] if a["action"] == "RESCUE"
+    ]
+    if rescued_after_step:
+        commit_sid = rescued_after_step[0]["shipment_id"]
+        committed = client.post(
+            f"/scenarios/{sid}/commit", json={"shipment_id": commit_sid}
+        )
+        assert committed.status_code == 200
+        c_by_id = {a["shipment_id"]: a for a in committed.json()["plan"]["assignments"]}
+        assert c_by_id[commit_sid]["state"] == "COMMITTED"
+
+    whatif_res = client.post(
+        f"/scenarios/{sid}/whatif",
+        json={
+            "adjustment_type": "SET_PRIORITY",
+            "target_id": d_body["scenario"]["shipments"][0]["shipment_id"],
+            "value": 5,
+        },
+    )
+    assert whatif_res.status_code == 200
+
+    replay = client.get(f"/scenarios/{sid}/replay")
+    assert replay.status_code == 200
+    assert len(replay.json()["replay_frames"]) >= 3
+    assert len(replay.json()["decision_history"]) >= 3
+
+    bad_commit = client.post(f"/scenarios/{sid}/commit", json={"shipment_id": "NOPE-999"})
+    assert bad_commit.status_code == 404
+
     bmk = client.post(
         "/benchmarks/run",
         json={"seeds": [42, 43], "num_shipments": 8, "num_simulations": 250},

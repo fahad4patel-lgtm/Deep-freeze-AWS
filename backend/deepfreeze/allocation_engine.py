@@ -37,7 +37,7 @@ class AllocationEngine:
         self,
         risk_engine: RiskEngine,
         travel_cost_per_min_usd: float = 18.0,
-        replanning_switch_penalty_usd: float = 3_500.0,
+        replanning_switch_penalty_usd: float = 32_000.0,
         minimum_net_savings_usd: float = 500.0,
     ) -> None:
         self.risk_engine = risk_engine
@@ -85,6 +85,7 @@ class AllocationEngine:
         facilities: list[Facility],
         rollouts: dict[str, MonteCarloRollout],
         previous_facility_by_shipment: dict[str, str | None] | None = None,
+        committed_shipments: set[str] | None = None,
     ) -> dict[str, tuple[CandidateOption | None, list[CandidateOption]]]:
         """Solve global min-cost assignment via Hungarian linear sum assignment.
 
@@ -95,6 +96,7 @@ class AllocationEngine:
             return {}
 
         prev_map = previous_facility_by_shipment or {}
+        committed_set = committed_shipments or set()
         facility_by_id = {f.facility_id: f for f in facilities}
 
         # Precompute all compatible candidate options per shipment
@@ -136,10 +138,12 @@ class AllocationEngine:
 
             # Diagonal CONTINUE_ROUTE column for this shipment
             continue_col = num_slots + row_idx
-            continue_penalty = (
-                self.replanning_switch_penalty_usd if prev_still_valid else 0.0
+            lock_penalty = (
+                1e7
+                if prev_still_valid and sid in committed_set
+                else (self.replanning_switch_penalty_usd if prev_still_valid else 0.0)
             )
-            cost_matrix[row_idx, continue_col] = unrescued_loss + continue_penalty
+            cost_matrix[row_idx, continue_col] = unrescued_loss + lock_penalty
 
             # Facility bay columns
             for col_idx, fac in enumerate(slot_facilities):
@@ -152,7 +156,7 @@ class AllocationEngine:
                     continue
 
                 switch_penalty = (
-                    self.replanning_switch_penalty_usd
+                    lock_penalty
                     if prev_still_valid and fac.facility_id != prev_fid
                     else 0.0
                 )

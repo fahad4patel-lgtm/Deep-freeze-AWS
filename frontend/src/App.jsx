@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
   Clock,
   FastForward,
+  History,
   Pause,
   Play,
   RefreshCw,
   Server,
   ShieldAlert,
+  SlidersHorizontal,
   Snowflake,
   Thermometer,
   Truck,
@@ -57,14 +60,14 @@ function formatTierLabel(tier) {
 }
 
 function formatSensorLabel(shipment) {
-  if (!shipment) return "Nominal";
+  if (!shipment) return "Live feed";
   if (shipment.sensor_status === "DISCONNECTED") {
-    return `Offline (${Math.round(shipment.sensor_staleness_min)}m gap)`;
+    return `Signal gap (${Math.round(shipment.sensor_staleness_min)}m)`;
   }
   if (shipment.sensor_status === "NOISY") {
     return `Noisy (+/-${shipment.sensor_noise_std_c.toFixed(1)} C)`;
   }
-  return "Connected";
+  return "Live feed";
 }
 
 function formatTtbHero(assessment) {
@@ -89,45 +92,28 @@ function shortHubName(facilitiesById, facilityId) {
   if (!facilityId) return "";
   const facility = facilitiesById[facilityId];
   if (facility) {
-    return facility.name.replace(/\s+(Hub|Depot|Center|Facility|ColdVault|Terminal|ColdStore|FreezePort)$/i, "");
+    return facility.name.replace(
+      /\s+(Hub|Depot|Center|Facility|ColdVault|Terminal|ColdStore|FreezePort)$/i,
+      ""
+    );
   }
   return facilityId.replace(/^FAC-/, "");
-}
-
-function nowTimeLabel() {
-  return new Date().toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
 }
 
 export function App() {
   const [activeTab, setActiveTab] = useState("dispatch");
   const [queueFilter, setQueueFilter] = useState("rescue");
   const [seedInput, setSeedInput] = useState("42");
-  const [themeId] = useState(DEFAULT_THEME_ID);
-
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", themeId);
-    try {
-      localStorage.setItem("deepfreeze_theme", themeId);
-    } catch {
-      // Ignore storage failures in restricted contexts
-    }
-  }, [themeId]);
-
-  const activePalette = THEMES[themeId] || THEMES[DEFAULT_THEME_ID];
+  const themeId = DEFAULT_THEME_ID;
+  const activePalette = THEMES[themeId] || THEMES.carbon;
 
   const [bundle, setBundle] = useState(null);
+  const [replayIndex, setReplayIndex] = useState(null);
   const [health, setHealth] = useState(null);
   const [comparison, setComparison] = useState(null);
   const [benchmarkReport, setBenchmarkReport] = useState(null);
 
   const [selectedShipmentId, setSelectedShipmentId] = useState(null);
-  const [dispatchedIds, setDispatchedIds] = useState(() => new Set());
-  const [eventLog, setEventLog] = useState([]);
-  const [simMinute, setSimMinute] = useState(0);
   const [autoPlaying, setAutoPlaying] = useState(false);
 
   const [busy, setBusy] = useState(false);
@@ -135,34 +121,24 @@ export function App() {
   const busyRef = useRef(false);
   busyRef.current = busy;
 
-  const appendLog = useCallback((kind, title, detail) => {
-    setEventLog((prev) => [
-      {
-        id: `${Date.now()}-${Math.random().toString(16).slice(2, 7)}`,
-        timestamp: nowTimeLabel(),
-        kind,
-        title,
-        detail,
-      },
-      ...prev.slice(0, 19),
-    ]);
-  }, []);
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", themeId);
+  }, [themeId]);
 
   const refreshHealth = useCallback(async () => {
     try {
       const info = await api.health();
       setHealth(info);
     } catch {
-      // Handled by main loader notice if backend offline
+      // Main loader handles unreachable API error banner cleanly
     }
   }, []);
 
   const loadScenario = useCallback(async (seed) => {
     setAutoPlaying(false);
+    setReplayIndex(null);
     setBusy(true);
     setNotice(null);
-    setDispatchedIds(new Set());
-    setSimMinute(0);
     try {
       const [data, healthInfo] = await Promise.all([
         api.generateScenario(seed, 12),
@@ -177,22 +153,6 @@ export function App() {
       setSelectedShipmentId(
         sorted[0]?.shipment_id || data.scenario.shipments[0]?.shipment_id || null
       );
-
-      const totalOpenBays = data.scenario.facilities.reduce(
-        (acc, fac) => acc + (fac.operational ? Math.max(0, fac.total_capacity - fac.occupied_capacity) : 0),
-        0
-      );
-      const atRiskCount = data.assessments.filter((a) => a.risk_tier !== "LOW").length;
-
-      setEventLog([
-        {
-          id: `init-${Date.now()}`,
-          timestamp: nowTimeLabel(),
-          kind: "triage",
-          title: `Fleet triage ready (${data.scenario.scenario_id})`,
-          detail: `${atRiskCount} at-risk shipments evaluated against ${totalOpenBays} open cold-storage bays; ${data.plan.rescued_count} optimal rescues planned.`,
-        },
-      ]);
 
       const [comp, bmk] = await Promise.all([
         api.compareOnScenario(data.scenario.scenario_id),
@@ -214,34 +174,52 @@ export function App() {
     loadScenario(42);
   }, [loadScenario]);
 
+  const replayFrames = bundle?.replay_frames || [];
+  const activeReplayFrame =
+    replayIndex !== null && replayFrames[replayIndex]
+      ? replayFrames[replayIndex]
+      : null;
+
+  const displayScenario = activeReplayFrame
+    ? activeReplayFrame.scenario
+    : bundle?.scenario || null;
+  const displayAssessments = activeReplayFrame
+    ? activeReplayFrame.assessments
+    : bundle?.assessments || [];
+  const displayPlan = activeReplayFrame ? activeReplayFrame.plan : bundle?.plan || null;
+  const displaySimMinute = activeReplayFrame
+    ? activeReplayFrame.sim_minute
+    : replayFrames.length
+    ? replayFrames[replayFrames.length - 1].sim_minute
+    : 0;
+
   const assessmentsById = useMemo(() => {
-    if (!bundle) return {};
-    return Object.fromEntries(bundle.assessments.map((a) => [a.shipment_id, a]));
-  }, [bundle]);
+    return Object.fromEntries(displayAssessments.map((a) => [a.shipment_id, a]));
+  }, [displayAssessments]);
 
   const assignmentsById = useMemo(() => {
-    if (!bundle) return {};
-    return Object.fromEntries(bundle.plan.assignments.map((a) => [a.shipment_id, a]));
-  }, [bundle]);
+    if (!displayPlan) return {};
+    return Object.fromEntries(displayPlan.assignments.map((a) => [a.shipment_id, a]));
+  }, [displayPlan]);
 
   const facilitiesById = useMemo(() => {
-    if (!bundle) return {};
-    return Object.fromEntries(bundle.scenario.facilities.map((f) => [f.facility_id, f]));
-  }, [bundle]);
+    if (!displayScenario) return {};
+    return Object.fromEntries(displayScenario.facilities.map((f) => [f.facility_id, f]));
+  }, [displayScenario]);
 
   const shipmentsById = useMemo(() => {
-    if (!bundle) return {};
-    return Object.fromEntries(bundle.scenario.shipments.map((s) => [s.shipment_id, s]));
-  }, [bundle]);
+    if (!displayScenario) return {};
+    return Object.fromEntries(displayScenario.shipments.map((s) => [s.shipment_id, s]));
+  }, [displayScenario]);
 
   const sortedShipments = useMemo(() => {
-    if (!bundle) return [];
-    return [...bundle.scenario.shipments].sort((a, b) => {
+    if (!displayScenario) return [];
+    return [...displayScenario.shipments].sort((a, b) => {
       const ra = assessmentsById[a.shipment_id]?.breach_probability ?? 0;
       const rb = assessmentsById[b.shipment_id]?.breach_probability ?? 0;
       return rb - ra;
     });
-  }, [bundle, assessmentsById]);
+  }, [displayScenario, assessmentsById]);
 
   const rescueQueueCount = useMemo(() => {
     return sortedShipments.filter((s) => {
@@ -270,10 +248,10 @@ export function App() {
     ? assignmentsById[selectedShipment.shipment_id]
     : null;
 
-  const onlineHubsCount = bundle
-    ? bundle.scenario.facilities.filter((f) => f.operational).length
+  const onlineHubsCount = displayScenario
+    ? displayScenario.facilities.filter((f) => f.operational).length
     : 0;
-  const totalHubsCount = bundle ? bundle.scenario.facilities.length : 0;
+  const totalHubsCount = displayScenario ? displayScenario.facilities.length : 0;
 
   const handleSeedSubmit = (event) => {
     event.preventDefault();
@@ -286,11 +264,11 @@ export function App() {
   const handleStepTime = useCallback(
     async (dtMin = 5.0) => {
       if (!bundle || busyRef.current) return;
+      setReplayIndex(null);
       setBusy(true);
       try {
         const stepped = await api.stepScenario(bundle.scenario.scenario_id, dtMin);
         setBundle(stepped);
-        setSimMinute((m) => m + dtMin);
         const comp = await api.compareOnScenario(stepped.scenario.scenario_id);
         setComparison(comp);
       } catch (err) {
@@ -314,9 +292,10 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [autoPlaying, handleStepTime]);
 
-  const handleDisruption = async (eventType, customTargetId) => {
+  const handleDisruption = async (eventType, customTargetId, severity = 1.2) => {
     if (!bundle) return;
     setAutoPlaying(false);
+    setReplayIndex(null);
     setBusy(true);
     setNotice(null);
     try {
@@ -334,13 +313,13 @@ export function App() {
           selectedShipment?.shipment_id ||
           bundle.scenario.shipments[0]?.shipment_id ||
           "";
-        description = `Sensor telemetry blackout on ${targetId}`;
+        description = `Telemetry signal drop on ${targetId}`;
       } else if (eventType === "TRAFFIC_DELAY") {
         targetId =
           selectedShipment?.shipment_id ||
           bundle.scenario.shipments[0]?.shipment_id ||
           "";
-        description = `Highway congestion slowdown on ${targetId}`;
+        description = `Highway transit delay on ${targetId}`;
       } else {
         targetId =
           selectedShipment?.shipment_id ||
@@ -358,7 +337,7 @@ export function App() {
         event_type: eventType,
         target_id: targetId,
         description,
-        severity: 1.2,
+        severity,
       });
       setBundle(updated);
 
@@ -368,27 +347,10 @@ export function App() {
       const stabilityPct = Math.round(
         (updated.plan.replanning_stability ?? 1.0) * 100
       );
-
-      let title = "Disruption simulated";
-      let summary = `Re-evaluated ${updated.scenario.shipments.length} shipments (${stabilityPct}% plan stability, ${updated.plan.capacity_conflicts} conflicts).`;
-
-      if (eventType === "FACILITY_OUTAGE") {
-        const hubName = facilitiesById[targetId]?.name || targetId;
-        title = `Hub outage at ${hubName}`;
-        summary = `Affected shipments rerouted automatically (${updated.plan.rescued_count} rescues, ${stabilityPct}% plan stability, ${updated.plan.capacity_conflicts} conflicts).`;
-      } else if (eventType === "SENSOR_BLACKOUT") {
-        title = `Telemetry lost on ${targetId}`;
-        summary = `Risk engine widened uncertainty interval and checked spare hub priority (${stabilityPct}% stability).`;
-      } else if (eventType === "TRAFFIC_DELAY") {
-        title = `Transit delay on ${targetId}`;
-        summary = `ETA extended and rescue routing updated (${stabilityPct}% plan stability).`;
-      } else {
-        title = `Cooling fault on ${targetId}`;
-        summary = `Projected warming rate increased and emergency hub priority updated (${stabilityPct}% stability).`;
-      }
-
-      appendLog("disruption", title, summary);
-      setNotice({ type: "info", text: `${title}. ${summary}` });
+      setNotice({
+        type: "info",
+        text: `${description}. Replanned with ${stabilityPct}% plan stability and ${updated.plan.capacity_conflicts} bay conflicts.`,
+      });
     } catch (err) {
       setNotice({
         type: "error",
@@ -399,22 +361,58 @@ export function App() {
     }
   };
 
-  const handleDispatchRescue = () => {
-    if (!selectedShipment || selectedAssignment?.action !== "RESCUE") return;
-    const hubName = shortHubName(
-      facilitiesById,
-      selectedAssignment.primary_facility_id
-    );
-    setDispatchedIds((prev) => {
-      const next = new Set(prev);
-      next.add(selectedShipment.shipment_id);
-      return next;
-    });
-    const text = `Rescue dispatch confirmed for ${selectedShipment.shipment_id} (${formatCargoName(
-      selectedShipment.cargo_type
-    )}) to ${hubName}.`;
-    appendLog("dispatch", `Dispatched ${selectedShipment.shipment_id}`, text);
-    setNotice({ type: "info", text });
+  const handleWhatIf = async (adjustment) => {
+    if (!bundle) return;
+    setAutoPlaying(false);
+    setReplayIndex(null);
+    setBusy(true);
+    setNotice(null);
+    try {
+      const updated = await api.applyWhatIf(bundle.scenario.scenario_id, adjustment);
+      setBundle(updated);
+      const comp = await api.compareOnScenario(updated.scenario.scenario_id);
+      setComparison(comp);
+      setNotice({
+        type: "info",
+        text: `Applied simulated what-if (${adjustment.adjustment_type} on ${adjustment.target_id}).`,
+      });
+    } catch (err) {
+      setNotice({
+        type: "error",
+        text: err.message || "What-if simulation adjustment failed.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCommitRescue = async () => {
+    if (!bundle || !selectedShipment || selectedAssignment?.action !== "RESCUE") return;
+    setReplayIndex(null);
+    setBusy(true);
+    setNotice(null);
+    try {
+      const updated = await api.commitRescue(
+        bundle.scenario.scenario_id,
+        selectedShipment.shipment_id
+      );
+      setBundle(updated);
+      const hubName = shortHubName(
+        facilitiesById,
+        selectedAssignment.primary_facility_id
+      );
+      setNotice({
+        type: "info",
+        text: `Dispatch committed for ${selectedShipment.shipment_id} -> ${hubName} (locked against unnecessary reshuffling).`,
+      });
+    } catch (err) {
+      setNotice({
+        type: "error",
+        text: err.message || "Failed to commit rescue dispatch.",
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleRunBenchmark = async (count = 50) => {
@@ -443,13 +441,12 @@ export function App() {
     setActiveTab("dispatch");
   };
 
-  const isDispatched = selectedShipment
-    ? dispatchedIds.has(selectedShipment.shipment_id)
-    : false;
+  const isCommitted = selectedAssignment?.state === "COMMITTED";
+  const isCompleted = selectedAssignment?.state === "COMPLETED";
   const isRescueRecommended = selectedAssignment?.action === "RESCUE";
   const targetOutageHubId =
     selectedAssignment?.primary_facility_id ||
-    bundle?.scenario.facilities.find((f) => f.operational)?.facility_id ||
+    displayScenario?.facilities.find((f) => f.operational)?.facility_id ||
     null;
 
   return (
@@ -491,7 +488,7 @@ export function App() {
             className="nav-pill"
             onClick={() => setActiveTab("compare")}
           >
-            Compare &amp; Benchmarks
+            Compare &amp; Validation
           </button>
           <button
             type="button"
@@ -525,7 +522,7 @@ export function App() {
             className="btn btn-secondary"
             disabled={!bundle || busy}
             onClick={() => handleStepTime(5.0)}
-            title="Advance fleet movement and sensor telemetry by 5 minutes"
+            title="Advance simulated fleet positions and thermal telemetry by 5 minutes"
           >
             <FastForward size={14} />
             Step +5m
@@ -535,7 +532,7 @@ export function App() {
             className={autoPlaying ? "btn btn-primary" : "btn btn-secondary"}
             disabled={!bundle}
             onClick={() => setAutoPlaying((prev) => !prev)}
-            title="Auto-stream live telemetry every few seconds"
+            title="Auto-stream simulated telemetry every few seconds"
           >
             {autoPlaying ? <Pause size={14} /> : <Play size={14} />}
             {autoPlaying ? "Live" : "Auto"}
@@ -575,24 +572,40 @@ export function App() {
             padding: "48px 24px",
             alignItems: "center",
             justifyContent: "center",
+            gap: "12px",
             color: "var(--text-sub)",
           }}
         >
-          Loading regional fleet scenario...
+          {notice?.type === "error" ? (
+            <>
+              <span>Could not reach DEEPFREEZE backend service.</span>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => loadScenario(Number.parseInt(seedInput, 10) || 42)}
+              >
+                Retry Connection
+              </button>
+            </>
+          ) : (
+            <span>Loading regional fleet scenario...</span>
+          )}
         </div>
       ) : null}
 
-      {bundle && activeTab === "dispatch" ? (
+      {bundle && displayScenario && displayPlan && activeTab === "dispatch" ? (
         <>
           <section className="overview-bar" aria-label="Fleet operational summary">
             <div className="overview-copy">
               <div className="overview-eyebrow">
                 <span className="status-indicator" aria-hidden="true" />
-                <span>Live Corridor Telemetry</span>
+                <span>
+                  {activeReplayFrame ? "Simulated Replay Snapshot" : "Simulated Corridor Feed"}
+                </span>
                 <span className="overview-divider" aria-hidden="true" />
-                <span className="mono">{bundle.scenario.scenario_id}</span>
+                <span className="mono">{displayScenario.scenario_id}</span>
                 <span className="overview-divider" aria-hidden="true" />
-                <span className="mono">t+{simMinute}m</span>
+                <span className="mono">t+{Math.round(displaySimMinute)}m</span>
               </div>
               <h2>Predictive Cold-Chain Rescue</h2>
               <p>
@@ -619,7 +632,7 @@ export function App() {
                   <Truck size={16} />
                 </div>
                 <div>
-                  <strong className="mono">{bundle.plan.rescued_count}</strong>
+                  <strong className="mono">{displayPlan.rescued_count}</strong>
                   <small>Optimal Rescues</small>
                 </div>
               </div>
@@ -640,498 +653,729 @@ export function App() {
           </section>
 
           <main className="dispatch-grid" role="tabpanel">
-          {/* Left Column: Simple Shipment Queue */}
-          <section className="card">
-            <div className="card-header">
-              <h2 className="card-title">Shipments</h2>
-              <span className="card-meta">{rescueQueueCount} need attention</span>
-            </div>
+            {/* Left Column: Shipment Queue */}
+            <section className="card">
+              <div className="card-header">
+                <h2 className="card-title">Shipments</h2>
+                <span className="card-meta">{rescueQueueCount} need attention</span>
+              </div>
 
-            <div className="filter-row">
-              <button
-                type="button"
-                className="filter-tab"
-                aria-pressed={queueFilter === "rescue"}
-                onClick={() => setQueueFilter("rescue")}
-              >
-                Needs Rescue ({rescueQueueCount})
-              </button>
-              <button
-                type="button"
-                className="filter-tab"
-                aria-pressed={queueFilter === "all"}
-                onClick={() => setQueueFilter("all")}
-              >
-                All ({sortedShipments.length})
-              </button>
-            </div>
+              <div className="filter-row">
+                <button
+                  type="button"
+                  className="filter-tab"
+                  aria-pressed={queueFilter === "rescue"}
+                  onClick={() => setQueueFilter("rescue")}
+                >
+                  Needs Rescue ({rescueQueueCount})
+                </button>
+                <button
+                  type="button"
+                  className="filter-tab"
+                  aria-pressed={queueFilter === "all"}
+                  onClick={() => setQueueFilter("all")}
+                >
+                  All ({sortedShipments.length})
+                </button>
+              </div>
 
-            <div className="queue-body">
-              {visibleShipments.length === 0 ? (
-                <div style={{ padding: "18px 8px", fontSize: "13px", color: "var(--text-sub)" }}>
-                  No shipments require emergency intervention in this view.
+              <div className="queue-body">
+                {visibleShipments.length === 0 ? (
+                  <div style={{ padding: "18px 8px", fontSize: "13px", color: "var(--text-sub)" }}>
+                    No shipments require emergency intervention in this view.
+                  </div>
+                ) : (
+                  visibleShipments.map((shipment) => {
+                    const assessment = assessmentsById[shipment.shipment_id];
+                    const assignment = assignmentsById[shipment.shipment_id];
+                    const isSelected = shipment.shipment_id === selectedShipmentId;
+                    const hubName = shortHubName(
+                      facilitiesById,
+                      assignment?.primary_facility_id
+                    );
+
+                    return (
+                      <button
+                        key={shipment.shipment_id}
+                        type="button"
+                        className={
+                          isSelected ? "shipment-card selected" : "shipment-card"
+                        }
+                        onClick={() => setSelectedShipmentId(shipment.shipment_id)}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "8px",
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                            <span className="mono" style={{ fontSize: "13px", fontWeight: 700 }}>
+                              {shipment.shipment_id}
+                            </span>
+                            {assignment?.state && assignment.state !== "PENDING" ? (
+                              <span className={`state-tag ${assignment.state}`}>
+                                {assignment.state}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span
+                            className={`risk-pill risk-${assessment?.risk_tier || "LOW"}`}
+                          >
+                            {formatTierLabel(assessment?.risk_tier)}{" "}
+                            <span className="mono">
+                              {Math.round((assessment?.breach_probability ?? 0) * 100)}%
+                            </span>
+                          </span>
+                        </div>
+
+                        <div style={{ fontSize: "13px", fontWeight: 500 }}>
+                          {formatCargoName(shipment.cargo_type)} &middot;{" "}
+                          <span className="mono">{formatUsd(shipment.cargo_value_usd)}</span>
+                        </div>
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "8px",
+                            fontSize: "12px",
+                            color: "var(--text-sub)",
+                          }}
+                        >
+                          <span>
+                            {assignment?.action === "RESCUE"
+                              ? `Divert to ${hubName} (${Math.round(
+                                  assignment.travel_time_min || 0
+                                )}m)`
+                              : "Stay on planned route"}
+                          </span>
+                          {shipment.sensor_status !== "NOMINAL" ? (
+                            <span
+                              style={{
+                                color:
+                                  shipment.sensor_status === "DISCONNECTED"
+                                    ? "var(--red-fg)"
+                                    : "var(--amber-fg)",
+                                fontWeight: 600,
+                                fontSize: "11px",
+                              }}
+                            >
+                              {shipment.sensor_status === "DISCONNECTED"
+                                ? `Signal gap (${Math.round(shipment.sensor_staleness_min)}m)`
+                                : "Noisy feed"}
+                            </span>
+                          ) : null}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </section>
+
+            {/* Center Column: Map + Hub Capacity Strip + Operational Replay Scrubber */}
+            <section className="card">
+              <div className="card-header">
+                <h2 className="card-title">Regional Rescue Map</h2>
+                <span className="card-meta mono">
+                  t+{Math.round(displaySimMinute)}m &middot; {displayPlan.rescued_count}{" "}
+                  rescues &middot; {onlineHubsCount}/{totalHubsCount} hubs online
+                </span>
+              </div>
+
+              <div className="map-stage-wrap">
+                <RescueMap
+                  scenario={displayScenario}
+                  assessmentsById={assessmentsById}
+                  assignmentsById={assignmentsById}
+                  selectedShipmentId={selectedShipmentId}
+                  onSelectShipment={setSelectedShipmentId}
+                  onSelectFacility={() => setActiveTab("hubs")}
+                  palette={activePalette}
+                />
+              </div>
+
+              <div className="map-legend">
+                <div className="legend-items">
+                  <span className="legend-item">
+                    <span className="legend-dot" style={{ background: "var(--red)" }} />
+                    Needs rescue
+                  </span>
+                  <span className="legend-item">
+                    <span className="legend-dot" style={{ background: "var(--green)" }} />
+                    Safe on route
+                  </span>
+                  <span className="legend-item">
+                    <span className="legend-dot" style={{ background: "var(--accent)" }} />
+                    Cold storage hub
+                  </span>
+                  <span className="legend-item">
+                    <span
+                      className="legend-dot"
+                      style={{ background: "var(--text-dim)" }}
+                    />
+                    Hub offline
+                  </span>
                 </div>
-              ) : (
-                visibleShipments.map((shipment) => {
-                  const assessment = assessmentsById[shipment.shipment_id];
-                  const assignment = assignmentsById[shipment.shipment_id];
-                  const isSelected = shipment.shipment_id === selectedShipmentId;
-                  const queued = dispatchedIds.has(shipment.shipment_id);
-                  const hubName = shortHubName(
-                    facilitiesById,
-                    assignment?.primary_facility_id
-                  );
+                <span>Dashed ring = signal gap &middot; Click any truck or hub</span>
+              </div>
+
+              <div className="hub-strip" aria-label="Cold storage hub capacity overview">
+                {displayScenario.facilities.map((fac) => {
+                  const incoming = displayPlan.assignments.filter(
+                    (a) => a.action === "RESCUE" && a.primary_facility_id === fac.facility_id
+                  ).length;
+                  const remaining = fac.operational
+                    ? Math.max(0, fac.total_capacity - fac.occupied_capacity - incoming)
+                    : 0;
+                  const isTargeted =
+                    selectedAssignment?.action === "RESCUE" &&
+                    selectedAssignment.primary_facility_id === fac.facility_id;
 
                   return (
                     <button
-                      key={shipment.shipment_id}
+                      key={fac.facility_id}
                       type="button"
                       className={
-                        isSelected ? "shipment-card selected" : "shipment-card"
+                        !fac.operational
+                          ? "hub-chip offline"
+                          : isTargeted
+                          ? "hub-chip targeted"
+                          : "hub-chip"
                       }
-                      onClick={() => setSelectedShipmentId(shipment.shipment_id)}
+                      onClick={() => setActiveTab("hubs")}
+                      title={`Inspect ${fac.name} bays`}
                     >
-                      <div
+                      <span
                         style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: "8px",
-                        }}
-                      >
-                        <span className="mono" style={{ fontSize: "13px", fontWeight: 700 }}>
-                          {shipment.shipment_id}
-                        </span>
-                        <span
-                          className={`risk-pill risk-${assessment?.risk_tier || "LOW"}`}
-                        >
-                          {formatTierLabel(assessment?.risk_tier)}{" "}
-                          <span className="mono">
-                            {Math.round((assessment?.breach_probability ?? 0) * 100)}%
-                          </span>
-                        </span>
-                      </div>
-
-                      <div style={{ fontSize: "13px", fontWeight: 500 }}>
-                        {formatCargoName(shipment.cargo_type)} &middot;{" "}
-                        <span className="mono">{formatUsd(shipment.cargo_value_usd)}</span>
-                      </div>
-
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: "8px",
                           fontSize: "12px",
-                          color: "var(--text-sub)",
+                          fontWeight: 700,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
                         }}
                       >
-                        <span>
-                          {assignment?.action === "RESCUE"
-                            ? `Divert to ${hubName} (${Math.round(
-                                assignment.travel_time_min || 0
-                              )}m)`
-                            : "Stay on planned route"}
-                        </span>
-                        {queued ? (
-                          <span
-                            style={{
-                              color: "var(--green-fg)",
-                              fontWeight: 600,
-                              fontSize: "11.5px",
-                            }}
-                          >
-                            Dispatched
-                          </span>
-                        ) : shipment.sensor_status !== "NOMINAL" ? (
-                          <span
-                            style={{
-                              color:
-                                shipment.sensor_status === "DISCONNECTED"
-                                  ? "var(--red-fg)"
-                                  : "var(--amber-fg)",
-                              fontWeight: 600,
-                              fontSize: "11px",
-                            }}
-                          >
-                            {shipment.sensor_status === "DISCONNECTED"
-                              ? `Sensor offline`
-                              : "Noisy sensor"}
-                          </span>
-                        ) : null}
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </section>
-
-          {/* Center Column: Clean, Unobstructed Operational Map + Compact Hub Strip */}
-          <section className="card">
-            <div className="card-header">
-              <h2 className="card-title">Regional Rescue Map</h2>
-              <span className="card-meta mono">
-                t+{simMinute}m &middot; {bundle.plan.rescued_count} rescues &middot;{" "}
-                {onlineHubsCount}/{totalHubsCount} hubs online
-              </span>
-            </div>
-
-            <div className="map-stage-wrap">
-              <RescueMap
-                scenario={bundle.scenario}
-                assessmentsById={assessmentsById}
-                assignmentsById={assignmentsById}
-                selectedShipmentId={selectedShipmentId}
-                onSelectShipment={setSelectedShipmentId}
-                palette={activePalette}
-              />
-            </div>
-
-            <div className="map-legend">
-              <div className="legend-items">
-                <span className="legend-item">
-                  <span className="legend-dot" style={{ background: "var(--red)" }} />
-                  Needs rescue
-                </span>
-                <span className="legend-item">
-                  <span className="legend-dot" style={{ background: "var(--green)" }} />
-                  Safe on route
-                </span>
-                <span className="legend-item">
-                  <span className="legend-dot" style={{ background: "var(--accent)" }} />
-                  Cold storage hub
-                </span>
-                <span className="legend-item">
-                  <span
-                    className="legend-dot"
-                    style={{ background: "var(--text-dim)" }}
-                  />
-                  Hub offline
-                </span>
-              </div>
-              <span>Dashed ring = sensor offline &middot; Click any truck to inspect</span>
-            </div>
-
-            {/* Compact Hub Bay Availability Strip */}
-            <div className="hub-strip" aria-label="Cold storage hub capacity overview">
-              {bundle.scenario.facilities.map((fac) => {
-                const incoming = bundle.plan.assignments.filter(
-                  (a) => a.action === "RESCUE" && a.primary_facility_id === fac.facility_id
-                ).length;
-                const remaining = fac.operational
-                  ? Math.max(0, fac.total_capacity - fac.occupied_capacity - incoming)
-                  : 0;
-                const isTargeted =
-                  selectedAssignment?.action === "RESCUE" &&
-                  selectedAssignment.primary_facility_id === fac.facility_id;
-
-                return (
-                  <button
-                    key={fac.facility_id}
-                    type="button"
-                    className={
-                      !fac.operational
-                        ? "hub-chip offline"
-                        : isTargeted
-                        ? "hub-chip targeted"
-                        : "hub-chip"
-                    }
-                    onClick={() => setActiveTab("hubs")}
-                    title={`Inspect ${fac.name} bays`}
-                  >
-                    <span
-                      style={{
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {shortHubName(facilitiesById, fac.facility_id)}
-                    </span>
-                    <span
-                      className="mono"
-                      style={{
-                        fontSize: "11px",
-                        color: !fac.operational
-                          ? "var(--red-fg)"
-                          : remaining === 0
-                          ? "var(--amber-fg)"
-                          : "var(--text-sub)",
-                      }}
-                    >
-                      {!fac.operational
-                        ? "Offline"
-                        : `${remaining} open (${incoming} in)`}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Right Column: Clear Plain-English Decision Inspector */}
-          <aside className="card inspector-card">
-            {selectedShipment && selectedAssessment && selectedAssignment ? (
-              <>
-                <div className="card-header">
-                  <div>
-                    <h2 className="card-title">
-                      {selectedShipment.shipment_id} &middot;{" "}
-                      {formatCargoName(selectedShipment.cargo_type)}
-                    </h2>
-                    <span className="card-meta">
-                      Cargo {formatUsd(selectedShipment.cargo_value_usd)} &middot; Safe{" "}
-                      {selectedShipment.min_temp_c} to {selectedShipment.max_temp_c} &deg;C
-                    </span>
-                  </div>
-                  <span
-                    className={`risk-pill risk-${selectedAssessment.risk_tier}`}
-                  >
-                    {formatTierLabel(selectedAssessment.risk_tier)}
-                  </span>
-                </div>
-
-                <div className="inspector-body">
-                  <div className="hero-metric">
-                    <span className="card-meta">Time before spoilage</span>
-                    <span
-                      className="hero-metric-val mono"
-                      style={{
-                        color:
-                          selectedAssessment.risk_tier === "CRITICAL"
-                            ? "var(--red-fg)"
-                            : selectedAssessment.risk_tier === "LOW"
-                            ? "var(--green-fg)"
-                            : "var(--amber-fg)",
-                      }}
-                    >
-                      {formatTtbHero(selectedAssessment)}
-                    </span>
-                    <span className="card-meta">
-                      {formatTtbWindow(selectedAssessment)} &middot; Est.{" "}
-                      <span className="mono">
-                        {selectedAssessment.estimated_current_temp_c.toFixed(1)} &deg;C
-                      </span>
-                    </span>
-                  </div>
-
-                  {/* Sensor Uncertainty & Model Confidence */}
-                  <div className="meta-strip">
-                    <div>
-                      <div className="card-meta">Sensor Telemetry</div>
-                      <div
-                        style={{
-                          fontWeight: 600,
-                          color:
-                            selectedShipment.sensor_status === "DISCONNECTED"
-                              ? "var(--red-fg)"
-                              : selectedShipment.sensor_status === "NOISY"
-                              ? "var(--amber-fg)"
-                              : "var(--text-main)",
-                        }}
-                      >
-                        {formatSensorLabel(selectedShipment)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="card-meta">Prediction Confidence</div>
-                      <div className="mono" style={{ fontWeight: 600 }}>
-                        {Math.round(selectedAssessment.confidence_score * 100)}% (
-                        &plusmn;
-                        {selectedAssessment.current_temp_uncertainty_std_c.toFixed(1)} &deg;C)
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pair-grid">
-                    <div className="stat-tile">
-                      <span className="card-meta">If left on road</span>
-                      <span className="mono" style={{ fontSize: "19px", fontWeight: 700 }}>
-                        {Math.round(selectedAssignment.breach_prob_unrescued * 100)}% risk
-                      </span>
-                      <span className="card-meta">
-                        Est. loss {formatUsd(selectedAssessment.expected_unrescued_loss_usd)}
-                      </span>
-                    </div>
-
-                    <div
-                      className={
-                        isRescueRecommended ? "stat-tile highlight" : "stat-tile"
-                      }
-                    >
-                      <span className="card-meta">
-                        {isRescueRecommended ? "If rescued now" : "On current route"}
+                        {shortHubName(facilitiesById, fac.facility_id)}
                       </span>
                       <span
                         className="mono"
                         style={{
-                          fontSize: "19px",
-                          fontWeight: 700,
-                          color: isRescueRecommended ? "var(--accent-fg)" : "var(--green-fg)",
+                          fontSize: "11px",
+                          color: !fac.operational
+                            ? "var(--red-fg)"
+                            : remaining === 0
+                            ? "var(--amber-fg)"
+                            : "var(--text-sub)",
                         }}
                       >
-                        {Math.round(selectedAssignment.breach_prob_before_arrival * 100)}%
-                        risk
+                        {!fac.operational
+                          ? "Offline"
+                          : `${remaining} open (${incoming} in)`}
                       </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Operational Replay Bar */}
+              {replayFrames.length > 0 ? (
+                <div className="replay-bar" aria-label="Operational replay timeline">
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <History size={14} color="var(--accent)" />
+                    <span style={{ fontWeight: 600 }}>Replay</span>
+                    <span className="sim-tag">
+                      {activeReplayFrame ? "SIMULATED REPLAY" : "LIVE SIM"}
+                    </span>
+                    <span className="card-meta">
+                      {activeReplayFrame
+                        ? activeReplayFrame.label
+                        : replayFrames[replayFrames.length - 1].label}
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    {replayFrames.map((frame, idx) => (
+                      <button
+                        key={frame.frame_index}
+                        type="button"
+                        className="filter-tab"
+                        aria-pressed={
+                          replayIndex !== null
+                            ? replayIndex === idx
+                            : idx === replayFrames.length - 1
+                        }
+                        onClick={() =>
+                          setReplayIndex(idx === replayFrames.length - 1 ? null : idx)
+                        }
+                        style={{ padding: "3px 8px", fontSize: "11px" }}
+                        title={frame.label}
+                      >
+                        {idx}
+                      </button>
+                    ))}
+                    {activeReplayFrame ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ minBlockSize: "26px", padding: "2px 8px", fontSize: "11.5px" }}
+                        onClick={() => setReplayIndex(null)}
+                      >
+                        Return to Live
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+            </section>
+
+            {/* Right Column: Decision Inspector + Structured Explainability + What-If Sandbox */}
+            <aside className="card inspector-card">
+              {selectedShipment && selectedAssessment && selectedAssignment ? (
+                <>
+                  <div className="card-header">
+                    <div>
+                      <h2 className="card-title">
+                        {selectedShipment.shipment_id} &middot;{" "}
+                        {formatCargoName(selectedShipment.cargo_type)}
+                      </h2>
                       <span className="card-meta">
-                        {isRescueRecommended
-                          ? `Saves ${formatUsd(selectedAssignment.expected_net_savings_usd)}`
-                          : "No diversion needed"}
+                        Cargo {formatUsd(selectedShipment.cargo_value_usd)} &middot; Safe{" "}
+                        {selectedShipment.min_temp_c} to {selectedShipment.max_temp_c} &deg;C
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <span className={`state-tag ${selectedAssignment.state}`}>
+                        {selectedAssignment.state}
+                      </span>
+                      <span
+                        className={`risk-pill risk-${selectedAssessment.risk_tier}`}
+                      >
+                        {formatTierLabel(selectedAssessment.risk_tier)}
                       </span>
                     </div>
                   </div>
 
-                  <TrajectoryChart
-                    shipment={selectedShipment}
-                    assessment={selectedAssessment}
-                    palette={activePalette}
-                  />
-
-                  <div
-                    className={isRescueRecommended ? "plan-box" : "plan-box neutral"}
-                  >
-                    {isRescueRecommended ? (
-                      <>
-                        <div style={{ fontSize: "13.5px", fontWeight: 700 }}>
-                          Recommended Hub:{" "}
-                          {facilitiesById[selectedAssignment.primary_facility_id]?.name ||
-                            selectedAssignment.primary_facility_id}
-                        </div>
-                        <div style={{ fontSize: "12.5px", color: "var(--text-sub)" }}>
-                          {Math.round(selectedAssignment.travel_time_min || 0)}m diversion
-                          &middot; Backup:{" "}
-                          {selectedAssignment.backup_facility_id
-                            ? `${shortHubName(
-                                facilitiesById,
-                                selectedAssignment.backup_facility_id
-                              )} (${
-                                selectedAssignment.backup_has_spare_capacity
-                                  ? "open bay"
-                                  : "rebalance"
-                              })`
-                            : "None"}
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div style={{ fontSize: "13.5px", fontWeight: 700 }}>
-                          Continue to Planned Destination
-                        </div>
-                        <div style={{ fontSize: "12.5px", color: "var(--text-sub)" }}>
-                          Destination ETA {Math.round(selectedShipment.eta_destination_min)} min
-                          &middot; Speed {Math.round(selectedShipment.speed_kmh)} km/h
-                        </div>
-                      </>
-                    )}
-                    {bundle.plan.replanning_stability !== null ? (
-                      <div
-                        className="mono"
-                        style={{ fontSize: "11.5px", color: "var(--accent-fg)" }}
+                  <div className="inspector-body">
+                    <div className="hero-metric">
+                      <span className="card-meta">Time before spoilage</span>
+                      <span
+                        className="hero-metric-val mono"
+                        style={{
+                          color:
+                            selectedAssessment.risk_tier === "CRITICAL"
+                              ? "var(--red-fg)"
+                              : selectedAssessment.risk_tier === "LOW"
+                              ? "var(--green-fg)"
+                              : "var(--amber-fg)",
+                        }}
                       >
-                        Last replan stability:{" "}
-                        {Math.round(bundle.plan.replanning_stability * 100)}% commitments kept
+                        {formatTtbHero(selectedAssessment)}
+                      </span>
+                      <span className="card-meta">
+                        {formatTtbWindow(selectedAssessment)} &middot; Est.{" "}
+                        <span className="mono">
+                          {selectedAssessment.estimated_current_temp_c.toFixed(1)} &deg;C
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="meta-strip">
+                      <div>
+                        <div className="card-meta">Sensor Telemetry</div>
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            color:
+                              selectedShipment.sensor_status === "DISCONNECTED"
+                                ? "var(--red-fg)"
+                                : selectedShipment.sensor_status === "NOISY"
+                                ? "var(--amber-fg)"
+                                : "var(--text-main)",
+                          }}
+                        >
+                          {formatSensorLabel(selectedShipment)}
+                        </div>
                       </div>
+                      <div>
+                        <div className="card-meta">Prediction Confidence</div>
+                        <div className="mono" style={{ fontWeight: 600 }}>
+                          {Math.round(selectedAssessment.confidence_score * 100)}% (
+                          &plusmn;
+                          {selectedAssessment.current_temp_uncertainty_std_c.toFixed(1)} &deg;C)
+                        </div>
+                      </div>
+                      {selectedShipment.sensor_status !== "NOMINAL" ? (
+                        <div
+                          style={{
+                            gridColumn: "1 / -1",
+                            fontSize: "11.5px",
+                            color: "var(--text-sub)",
+                          }}
+                        >
+                          {selectedShipment.sensor_status === "DISCONNECTED"
+                            ? `Simulated truck cellular drop (${Math.round(
+                                selectedShipment.sensor_staleness_min
+                              )}m): forecast widens uncertainty bounds instead of assuming cargo is safe.`
+                            : "High sensor noise detected: Kalman trend smoothing filters jitter before predicting spoilage."}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="pair-grid">
+                      <div className="stat-tile">
+                        <span className="card-meta">If left on road</span>
+                        <span className="mono" style={{ fontSize: "19px", fontWeight: 700 }}>
+                          {Math.round(selectedAssignment.breach_prob_unrescued * 100)}% risk
+                        </span>
+                        <span className="card-meta">
+                          Est. loss {formatUsd(selectedAssessment.expected_unrescued_loss_usd)}
+                        </span>
+                      </div>
+
+                      <div
+                        className={
+                          isRescueRecommended ? "stat-tile highlight" : "stat-tile"
+                        }
+                      >
+                        <span className="card-meta">
+                          {isRescueRecommended ? "If rescued now" : "On current route"}
+                        </span>
+                        <span
+                          className="mono"
+                          style={{
+                            fontSize: "19px",
+                            fontWeight: 700,
+                            color: isRescueRecommended ? "var(--accent-fg)" : "var(--green-fg)",
+                          }}
+                        >
+                          {Math.round(selectedAssignment.breach_prob_before_arrival * 100)}%
+                          risk
+                        </span>
+                        <span className="card-meta">
+                          {isRescueRecommended
+                            ? `Saves ${formatUsd(selectedAssignment.expected_net_savings_usd)}`
+                            : "No diversion needed"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <TrajectoryChart
+                      shipment={selectedShipment}
+                      assessment={selectedAssessment}
+                      palette={activePalette}
+                    />
+
+                    <div
+                      className={isRescueRecommended ? "plan-box" : "plan-box neutral"}
+                    >
+                      {isRescueRecommended ? (
+                        <>
+                          <div style={{ fontSize: "13.5px", fontWeight: 700 }}>
+                            Recommended Hub:{" "}
+                            {facilitiesById[selectedAssignment.primary_facility_id]?.name ||
+                              selectedAssignment.primary_facility_id}
+                          </div>
+                          <div style={{ fontSize: "12.5px", color: "var(--text-sub)" }}>
+                            {Math.round(selectedAssignment.travel_time_min || 0)}m diversion
+                            &middot; Backup:{" "}
+                            {selectedAssignment.backup_facility_id
+                              ? `${shortHubName(
+                                  facilitiesById,
+                                  selectedAssignment.backup_facility_id
+                                )} (${
+                                  selectedAssignment.backup_has_spare_capacity
+                                    ? "open bay"
+                                    : "rebalance"
+                                })`
+                              : "None"}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div style={{ fontSize: "13.5px", fontWeight: 700 }}>
+                            Continue to Planned Destination
+                          </div>
+                          <div style={{ fontSize: "12.5px", color: "var(--text-sub)" }}>
+                            Destination ETA {Math.round(selectedShipment.eta_destination_min)} min
+                            &middot; Priority P{selectedShipment.priority}
+                          </div>
+                        </>
+                      )}
+                      {displayPlan.replanning_stability !== null ? (
+                        <div
+                          className="mono"
+                          style={{ fontSize: "11.5px", color: "var(--accent-fg)" }}
+                        >
+                          Last replan stability:{" "}
+                          {Math.round(displayPlan.replanning_stability * 100)}% commitments kept
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <button
+                      type="button"
+                      className={
+                        isCommitted || isCompleted ? "btn btn-primary done" : "btn btn-primary"
+                      }
+                      disabled={
+                        busy ||
+                        Boolean(activeReplayFrame) ||
+                        !isRescueRecommended ||
+                        isCommitted ||
+                        isCompleted
+                      }
+                      onClick={handleCommitRescue}
+                    >
+                      {isCommitted || isCompleted ? <CheckCircle2 size={16} /> : null}
+                      {isCompleted
+                        ? "Stabilized at Hub"
+                        : isCommitted
+                        ? "Rescue Committed"
+                        : isRescueRecommended
+                        ? "Dispatch & Commit Rescue"
+                        : "No Rescue Needed"}
+                    </button>
+
+                    {/* Structured Explainability Breakdown */}
+                    {selectedAssignment.explanation ? (
+                      <details className="explain-details">
+                        <summary>
+                          <span>Why This Decision</span>
+                          <ChevronDown size={14} />
+                        </summary>
+                        <div className="explain-list">
+                          <div>
+                            <strong>Priority:</strong>{" "}
+                            {selectedAssignment.explanation.priority_reason}
+                          </div>
+                          <div>
+                            <strong>Selection:</strong>{" "}
+                            {selectedAssignment.explanation.selection_reason}
+                          </div>
+                          <div>
+                            <strong>Sensor Policy:</strong>{" "}
+                            {selectedAssignment.explanation.sensor_policy_note}
+                          </div>
+                          <div>
+                            <strong>Failure Contingency:</strong>{" "}
+                            {selectedAssignment.explanation.failure_contingency}
+                          </div>
+                          <div>
+                            <strong>Would Change If:</strong>{" "}
+                            {selectedAssignment.explanation.reversal_conditions}
+                          </div>
+                          {selectedAssignment.explanation.alternatives_considered?.length ? (
+                            <div>
+                              <strong>Hub Alternatives Evaluated:</strong>
+                              <ul style={{ margin: "4px 0 0", paddingLeft: "16px" }}>
+                                {selectedAssignment.explanation.alternatives_considered.map(
+                                  (alt) => (
+                                    <li key={alt.facility_id}>
+                                      <span className="mono">{alt.facility_id}</span> (
+                                      {alt.status}): {alt.rejection_reason}
+                                    </li>
+                                  )
+                                )}
+                              </ul>
+                            </div>
+                          ) : null}
+                        </div>
+                      </details>
                     ) : null}
-                  </div>
 
-                  <button
-                    type="button"
-                    className={isDispatched ? "btn btn-primary done" : "btn btn-primary"}
-                    disabled={busy || !isRescueRecommended || isDispatched}
-                    onClick={handleDispatchRescue}
-                  >
-                    {isDispatched ? <CheckCircle2 size={16} /> : null}
-                    {isDispatched
-                      ? "Rescue Dispatched"
-                      : isRescueRecommended
-                      ? "Dispatch Rescue"
-                      : "No Rescue Needed"}
-                  </button>
+                    {/* Simulation Disruption Quick Triggers */}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: "8px",
+                        paddingTop: "6px",
+                        borderTop: "1px solid var(--border)",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={busy}
+                        onClick={() =>
+                          handleDisruption("COOLING_FAILURE", selectedShipment.shipment_id)
+                        }
+                        style={{ fontSize: "12px", padding: "0 8px" }}
+                      >
+                        <Thermometer size={14} />
+                        Cooling Fault
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={busy}
+                        onClick={() =>
+                          handleDisruption("SENSOR_BLACKOUT", selectedShipment.shipment_id)
+                        }
+                        style={{ fontSize: "12px", padding: "0 8px" }}
+                      >
+                        <WifiOff size={14} />
+                        Sensor Drop
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={busy}
+                        onClick={() =>
+                          handleDisruption("TRAFFIC_DELAY", selectedShipment.shipment_id)
+                        }
+                        style={{ fontSize: "12px", padding: "0 8px" }}
+                      >
+                        <Clock size={14} />
+                        Traffic Delay
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        disabled={busy || !targetOutageHubId}
+                        onClick={() =>
+                          handleDisruption("FACILITY_OUTAGE", targetOutageHubId)
+                        }
+                        style={{ fontSize: "12px", padding: "0 8px" }}
+                      >
+                        <ZapOff size={14} />
+                        Hub Outage
+                      </button>
+                    </div>
 
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "8px",
-                      paddingTop: "6px",
-                      borderTop: "1px solid var(--border)",
-                    }}
-                  >
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        handleDisruption("COOLING_FAILURE", selectedShipment.shipment_id)
-                      }
-                      style={{ fontSize: "12px", padding: "0 8px" }}
-                    >
-                      <Thermometer size={14} />
-                      Cooling Fault
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        handleDisruption("SENSOR_BLACKOUT", selectedShipment.shipment_id)
-                      }
-                      style={{ fontSize: "12px", padding: "0 8px" }}
-                    >
-                      <WifiOff size={14} />
-                      Sensor Drop
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        handleDisruption("TRAFFIC_DELAY", selectedShipment.shipment_id)
-                      }
-                      style={{ fontSize: "12px", padding: "0 8px" }}
-                    >
-                      <Clock size={14} />
-                      Traffic Delay
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      disabled={busy || !targetOutageHubId}
-                      onClick={() =>
-                        handleDisruption("FACILITY_OUTAGE", targetOutageHubId)
-                      }
-                      style={{ fontSize: "12px", padding: "0 8px" }}
-                    >
-                      <ZapOff size={14} />
-                      Hub Outage
-                    </button>
+                    {/* Explicit What-If Sandbox Controls (distinct from live telemetry) */}
+                    <details className="whatif-box">
+                      <summary>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                          <SlidersHorizontal size={13} color="var(--accent)" />
+                          What-If Sandbox Controls
+                        </span>
+                        <span className="sim-tag">SIMULATED</span>
+                      </summary>
+                      <div className="whatif-grid">
+                        <div className="whatif-row">
+                          <span>Priority (P{selectedShipment.priority})</span>
+                          <div style={{ display: "flex", gap: "4px" }}>
+                            {[1, 3, 5].map((pVal) => (
+                              <button
+                                key={pVal}
+                                type="button"
+                                className="filter-tab"
+                                aria-pressed={selectedShipment.priority === pVal}
+                                disabled={busy}
+                                onClick={() =>
+                                  handleWhatIf({
+                                    adjustment_type: "SET_PRIORITY",
+                                    target_id: selectedShipment.shipment_id,
+                                    value: pVal,
+                                  })
+                                }
+                              >
+                                P{pVal}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="whatif-row">
+                          <span>Sensor Feed</span>
+                          <div style={{ display: "flex", gap: "4px" }}>
+                            {["NOMINAL", "NOISY", "DISCONNECTED"].map((mode) => (
+                              <button
+                                key={mode}
+                                type="button"
+                                className="filter-tab"
+                                aria-pressed={selectedShipment.sensor_status === mode}
+                                disabled={busy}
+                                onClick={() =>
+                                  handleWhatIf({
+                                    adjustment_type: "SET_SENSOR_MODE",
+                                    target_id: selectedShipment.shipment_id,
+                                    sensor_mode: mode,
+                                    value: mode === "DISCONNECTED" ? 1.5 : 1.0,
+                                  })
+                                }
+                              >
+                                {mode === "DISCONNECTED" ? "Dark" : mode === "NOISY" ? "Noisy" : "Live"}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="whatif-row">
+                          <span>Cooling Shock Severity</span>
+                          <div style={{ display: "flex", gap: "4px" }}>
+                            <button
+                              type="button"
+                              className="filter-tab"
+                              disabled={busy}
+                              onClick={() =>
+                                handleWhatIf({
+                                  adjustment_type: "COOLING_DEGRADATION",
+                                  target_id: selectedShipment.shipment_id,
+                                  value: 0.7,
+                                })
+                              }
+                            >
+                              0.7x Mild
+                            </button>
+                            <button
+                              type="button"
+                              className="filter-tab"
+                              disabled={busy}
+                              onClick={() =>
+                                handleWhatIf({
+                                  adjustment_type: "COOLING_DEGRADATION",
+                                  target_id: selectedShipment.shipment_id,
+                                  value: 1.8,
+                                })
+                              }
+                            >
+                              1.8x Severe
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </details>
                   </div>
+                </>
+              ) : (
+                <div style={{ padding: "24px", color: "var(--text-sub)" }}>
+                  Select a shipment to inspect risk and rescue options.
                 </div>
-              </>
-            ) : (
-              <div style={{ padding: "24px", color: "var(--text-sub)" }}>
-                Select a shipment to inspect risk and rescue options.
-              </div>
-            )}
-          </aside>
-        </main>
+              )}
+            </aside>
+          </main>
         </>
       ) : null}
 
-      {bundle && activeTab === "hubs" ? (
+      {bundle && displayScenario && displayPlan && activeTab === "hubs" ? (
         <main role="tabpanel">
           <HubCapacityView
-            facilities={bundle.scenario.facilities}
-            assignments={bundle.plan.assignments}
+            facilities={displayScenario.facilities}
+            assignments={displayPlan.assignments}
             shipmentsById={shipmentsById}
-            eventLog={eventLog}
+            decisionHistory={bundle.decision_history || []}
             busy={busy}
             onTriggerOutage={(facilityId) =>
               handleDisruption("FACILITY_OUTAGE", facilityId)
+            }
+            onRestoreFacility={(facilityId) =>
+              handleWhatIf({
+                adjustment_type: "RESTORE_FACILITY",
+                target_id: facilityId,
+                value: 1.0,
+              })
+            }
+            onAdjustCapacity={(facilityId, newCap) =>
+              handleWhatIf({
+                adjustment_type: "ADJUST_CAPACITY",
+                target_id: facilityId,
+                value: newCap,
+              })
             }
             onSelectShipment={handleSelectShipmentFromHub}
           />
@@ -1153,8 +1397,8 @@ export function App() {
         <main role="tabpanel">
           <AwsArchitectureView
             health={health}
-            scenario={bundle?.scenario}
-            plan={bundle?.plan}
+            scenario={displayScenario}
+            plan={displayPlan}
             benchmarkReport={benchmarkReport}
             busy={busy}
             onRefreshHealth={refreshHealth}

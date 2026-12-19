@@ -7,7 +7,9 @@ import copy
 from deepfreeze.models import SensorStatus, TelemetryReading
 from deepfreeze.risk_engine import RiskEngine
 from deepfreeze.simulator import apply_disruption, generate_scenario
-from deepfreeze.models import DisruptionEvent
+from deepfreeze.models import DisruptionEvent, WhatIfAdjustment
+from deepfreeze.risk_engine import validate_prediction_calibration
+from deepfreeze.simulator import apply_whatif_adjustment
 
 
 def test_scenario_generation_is_reproducible() -> None:
@@ -102,5 +104,49 @@ def test_apply_disruption_facility_outage_zeroes_capacity() -> None:
     fac = next(f for f in shocked.facilities if f.facility_id == target_fac)
     assert fac.operational is False
     assert fac.available_capacity == 0
+
+
+def test_prediction_calibration_computes_coverage_brier_and_mae() -> None:
+    report = validate_prediction_calibration(
+        seeds=[42, 43, 44], num_shipments=8, num_simulations=200
+    )
+    assert report.sample_count == 24
+    assert 0.0 <= report.brier_score <= 1.0
+    assert 0.0 <= report.interval_coverage_80pct <= 1.0
+    assert report.mae_current_temp_c >= 0.0
+    assert report.mae_horizon_temp_c >= 0.0
+    assert len(report.ambient_strata) == 3
+
+
+def test_whatif_adjustments_modify_capacity_priority_and_restore_hub() -> None:
+    scenario = generate_scenario(seed=42, num_shipments=4)
+    fac = scenario.facilities[0]
+    outage = apply_disruption(
+        scenario,
+        DisruptionEvent(
+            event_type="FACILITY_OUTAGE",
+            target_id=fac.facility_id,
+            description="Outage",
+        ),
+    )
+    assert not outage.facilities[0].operational
+    restored = apply_whatif_adjustment(
+        outage,
+        WhatIfAdjustment(
+            adjustment_type="RESTORE_FACILITY",
+            target_id=fac.facility_id,
+            value=1.0,
+        ),
+    )
+    assert restored.facilities[0].operational
+    scaled = apply_whatif_adjustment(
+        restored,
+        WhatIfAdjustment(
+            adjustment_type="ADJUST_CAPACITY",
+            target_id=fac.facility_id,
+            value=fac.occupied_capacity + 5,
+        ),
+    )
+    assert scaled.facilities[0].total_capacity == fac.occupied_capacity + 5
     # Original remains untouched
     assert scenario.facilities[0].operational is True

@@ -5,7 +5,6 @@ export const THEMES = {
     mode: "dark",
     accent: "#6EA8FE",
     accentBright: "#8CBCFF",
-    pink: "#F1B6CA",
     red: "#EF5B5B",
     redSoft: "#FF9191",
     amber: "#E5A93B",

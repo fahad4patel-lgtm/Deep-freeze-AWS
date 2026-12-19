@@ -31,6 +31,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ seed, num_shipments: numShipments }),
     }),
+  commitRescue: (scenarioId, shipmentId) =>
+    request(`/scenarios/${encodeURIComponent(scenarioId)}/commit`, {
+      method: "POST",
+      body: JSON.stringify({ shipment_id: shipmentId }),
+    }),
   stepScenario: (scenarioId, dtMin = 5.0) =>
     request(`/scenarios/${encodeURIComponent(scenarioId)}/step`, {
       method: "POST",
@@ -41,6 +46,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(event),
     }),
+  applyWhatIf: (scenarioId, adjustment) =>
+    request(`/scenarios/${encodeURIComponent(scenarioId)}/whatif`, {
+      method: "POST",
+      body: JSON.stringify(adjustment),
+    }),
+  getReplay: (scenarioId) =>
+    request(`/scenarios/${encodeURIComponent(scenarioId)}/replay`),
   compareOnScenario: (scenarioId) =>
     request(`/scenarios/${encodeURIComponent(scenarioId)}/compare`, {
       method: "POST",
@@ -51,4 +63,5 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ seeds, num_shipments: 12, num_simulations: 300 }),
     }),
+  getCalibration: () => request("/validation/calibration"),
 };

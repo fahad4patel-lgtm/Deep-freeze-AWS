@@ -25,11 +25,11 @@ DEEPFREEZE is an **uncertainty-aware cold-chain rescue intelligence platform** s
    - Generates contingency backup hubs and preserves unaffected prior commitments during outages using explicit replanning switch penalties (`replanning_stability`).
 
 4. **Reproducible 50–100 Scenario Ground-Truth Benchmark ([backend/deepfreeze/benchmark.py](backend/deepfreeze/benchmark.py))**
-   - Evaluates DEEPFREEZE head-to-head against **Nearest Available** and **Urgency-First Greedy** baselines across 50 reproducible crisis scenarios (`seeds 42..91`, 600 total shipments / 420 ground-truth at-risk):
-     - **DEEPFREEZE Min-Cost:** **244 rescued**, 257 breaches, **\$59,242,096** operational loss, **0 capacity conflicts**, 22.8m avg rescue drive, **86.8% replan stability**
-     - **Urgency-First Greedy:** 110 rescued, 366 breaches, \$97,449,775 operational loss, 0 conflicts, 18.6m avg, 94.3% stability
-     - **Nearest Available:** 112 rescued, 364 breaches, \$97,172,964 operational loss, 8 conflicts, 19.0m avg, 99.0% stability
-     - **Impact:** Saves **2.2x more shipments** and prevents **\$37.9M–\$38.2M (~39%)** in operational losses with zero bay double-bookings.
+   - Evaluates DEEPFREEZE head-to-head against **Nearest Available** and **Urgency-First Greedy** baselines across 50 reproducible crisis scenarios (`seeds 42..91`, 600 total shipments / 425 ground-truth at-risk):
+     - **DEEPFREEZE Min-Cost:** **392 rescued**, 195 breaches, **\$43,175,580** operational loss (±\$157,299/scn), **0 capacity conflicts**, 24.3m avg rescue drive, **89.5% replan stability**
+     - **Urgency-First Greedy:** 106 rescued, 372 breaches, \$98,935,434 operational loss (±\$176,692/scn), 0 conflicts, 18.7m avg, 92.5% stability
+     - **Nearest Available:** 107 rescued, 371 breaches, \$98,704,275 operational loss (±\$177,215/scn), 7 conflicts, 19.1m avg, 98.8% stability
+     - **Impact:** Rescues **3.6x more shipments** and prevents **\$55.5M–\$55.8M (~56%)** in operational losses with zero bay double-bookings.
 
 ### Where AWS Fits
 DEEPFREEZE uses genuine AWS serverless architecture defined as Infrastructure-as-Code in [infra/template.yaml](infra/template.yaml) and tested via AWS SAM + Docker:
@@ -42,22 +42,22 @@ DEEPFREEZE uses genuine AWS serverless architecture defined as Infrastructure-as
 
 ## 2. Three-Minute Demo Video Recording Script (`0:00–3:00`)
 
-Open `http://127.0.0.1:5173` (using **Cryo Lab Paper** or **Baltic Petrol** palette, seed `42`):
+Open `http://127.0.0.1:5173` (seed `42`):
 
 - **`0:00–0:15` — The Problem:**
   Stay on **Live Dispatch**. Explain that biologics & vaccine shipments lose millions when refrigeration fails or sensors drop dark—alerts tell you *after* spoilage begins, not *where* to send competing trucks.
 - **`0:15–0:35` — Live Shipment Monitoring & Moving Markers:**
   Click **Step +5m** (or toggle **Auto**). Point out truck pins gliding along corridor trajectories toward destinations/hubs as simulated temperatures stream into `TrajectoryChart`.
 - **`0:35–1:00` — Uncertainty-Aware Temperature Prediction:**
-  Select a high-risk or sensor-compromised shipment (or click **Sensor Drop**). Highlight the **P10–P90 Time before spoilage window**, the **Sensor Telemetry** status, **Prediction Confidence**, and widening forecast cone—showing DEEPFREEZE does *not* assume missing data means safe.
+  Select a shipment showing a **Signal gap** badge (or click **Sensor Drop**). Highlight the **P10–P90 Time before spoilage window**, the **Sensor Telemetry** (`Signal gap`), **Prediction Confidence**, and shaded telemetry-gap drift + widening forecast cone—proving DEEPFREEZE does *not* assume missing readings mean safe.
 - **`1:00–1:30` — Resource Competition Across Scarce Bays:**
   Point to the **Needs Rescue** queue count vs. the **Hub Bay Availability Strip** below the map (and click **Hub Capacity** briefly to show discrete occupied vs. incoming bays across the 5 hubs).
-- **`1:30–1:55` — Optimized Primary + Backup Rescue Allocation:**
-  Return to **Live Dispatch**; show **If left on road** vs **If rescued now** savings, **Recommended Hub** + contingency **Backup**, and click **Dispatch Rescue**.
+- **`1:30–1:55` — Optimized Primary + Backup Rescue Allocation & Explainability:**
+  Return to **Live Dispatch**; show **If left on road** vs **If rescued now** savings, **Recommended Hub** + contingency **Backup**, expand **Why This Decision** to show rejected hub constraints, and click **Dispatch & Commit Rescue**.
 - **`1:55–2:15` — Facility Failure & Minimal-Disruption Replanning:**
-  Click **Hub Outage** (or **Simulate Power Outage** in **Hub Capacity**). Point out the offline hub, rerouted vector on the map, **0 capacity conflicts**, and **Replan Stability %** preserving unaffected trucks.
-- **`2:15–2:40` — 50-Scenario Ground-Truth Benchmark Proof:**
-  Open **Compare & Benchmarks**. Show the live scenario comparison and **50-Scenario Ground-Truth Benchmark** (`244` vs `110–112` rescued, ~39% loss prevented, `0` conflicts; optionally click **Run 50-Seed Benchmark** live—runs in ~8–12s).
+  Click **Hub Outage** (or **Simulate Outage** in **Hub Capacity**). Point out the offline hub, rerouted vector on the map, **0 capacity conflicts**, **Replan Stability %** preserving unaffected committed trucks, and the **Replay** scrubber.
+- **`2:15–2:40` — 50-Scenario Ground-Truth Benchmark, Ablations & Calibration:**
+  Open **Compare & Validation**. Show the live scenario comparison, **50-Scenario Ground-Truth Benchmark** (`392` vs `106–107` rescued, ~56% loss prevented, `0` conflicts), **Controlled Ablation Study**, and **Prediction Calibration** (`75.0%` 80% PI coverage, Brier score `0.2134`).
 - **`2:40–3:00` — Genuine AWS Architecture:**
   Open **AWS Architecture**. Walk through **CloudFront + S3 -> API Gateway HTTP API -> Lambda Container (`Mangum` + SciPy) -> DynamoDB Single-Table & S3 Report Archive**, pointing out `infra/template.yaml` and live `/health` telemetry.
 

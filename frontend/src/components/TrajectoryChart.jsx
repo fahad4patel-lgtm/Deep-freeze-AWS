@@ -18,7 +18,9 @@ export function TrajectoryChart({
 
   const history = shipment.telemetry_history || [];
   const forecast = assessment.trajectory.filter((pt) => pt.minute <= 60);
-  const validObs = history.filter((r) => r.observed_temp_c !== null);
+  const validObs = history.filter(
+    (r) => r.observed_temp_c !== null && r.timestamp_min >= -30.0
+  );
 
   const allTemps = [
     shipment.min_temp_c,
@@ -63,6 +65,11 @@ export function TrajectoryChart({
     .join(" ");
 
   const nowPointY = sy(forecast[0].p50_temp_c);
+  const lastObs = validObs.length ? validObs[validObs.length - 1] : null;
+  const lastObsX = lastObs ? sxHist(lastObs.timestamp_min) : 8;
+  const lastObsY = lastObs ? sy(lastObs.observed_temp_c) : nowPointY;
+  const hasSignalGap =
+    shipment.sensor_status === "DISCONNECTED" && nowX - lastObsX > 4;
   const breachStep = forecast.find((pt) => pt.p50_temp_c >= shipment.max_temp_c);
   const animKey = `${shipment.shipment_id}-${assessment.breach_probability}-${shipment.sensor_staleness_min}-${palette.id}`;
 
@@ -117,6 +124,28 @@ export function TrajectoryChart({
       >
         Max safe limit: {shipment.max_temp_c}°C
       </text>
+
+      {hasSignalGap && (
+        <>
+          <rect
+            x={lastObsX}
+            y={padTop - 2}
+            width={Math.max(4, nowX - lastObsX)}
+            height={height - padTop - padBottom + 2}
+            fill="var(--amber-soft)"
+            fillOpacity="0.45"
+          />
+          <line
+            x1={lastObsX}
+            y1={lastObsY}
+            x2={nowX}
+            y2={nowPointY}
+            stroke="var(--amber-fg)"
+            strokeWidth="1.5"
+            strokeDasharray="3 3"
+          />
+        </>
+      )}
 
       {bandD && <path d={bandD} fill="url(#band)" />}
 

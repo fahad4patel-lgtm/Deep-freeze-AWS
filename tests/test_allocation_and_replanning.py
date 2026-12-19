@@ -12,7 +12,7 @@ from deepfreeze.models import (
     Shipment,
     TelemetryReading,
 )
-from deepfreeze.rescue_planner import RescuePlanner
+from deepfreeze.rescue_planner import RescuePlanner, commit_assignment
 from deepfreeze.simulator import generate_scenario
 
 
@@ -162,3 +162,100 @@ def test_adaptive_replanning_handles_facility_outage_with_high_stability() -> No
     assert replanned.replanning_stability is not None
     assert replanned.replanning_stability >= 0.7
     assert any(not f.operational for f in shocked.facilities)
+
+
+def test_incompatible_cargo_and_zero_capacity_rejected_cleanly() -> None:
+    chilled_only = Facility(
+        facility_id="FAC-CHILL",
+        name="Chilled Only Hub",
+        location=GeoPoint(lat=41.90, lon=-87.80),
+        supported_cargo_types=[CargoType.VACCINES_REFRIGERATED],
+        min_storage_temp_c=1.0,
+        max_storage_temp_c=9.0,
+        total_capacity=3,
+        occupied_capacity=0,
+    )
+    ultra_cold = _failing_shipment(
+        "SHP-MRNA",
+        GeoPoint(lat=41.91, lon=-87.81),
+        value=500_000.0,
+        temps=[-20.0, -18.5, -17.0, -16.0, -15.2],
+        cargo_type=CargoType.MRNA_ULTRA_COLD,
+    )
+    ultra_cold.min_temp_c = -25.0
+    ultra_cold.max_temp_c = -15.0
+    ultra_cold.target_temp_c = -20.0
+
+    scn = Scenario(
+        scenario_id="SCN-INCOMP",
+        seed=9,
+        name="Incompatible Test",
+        description="Checks strict cargo band compatibility",
+        region_center=GeoPoint(lat=41.9, lon=-87.8),
+        shipments=[ultra_cold],
+        facilities=[chilled_only],
+    )
+    _, plan = RescuePlanner().create_plan(scn)
+    a = plan.assignments[0]
+    assert a.action == "CONTINUE_ROUTE"
+    assert a.explanation is not None
+    assert "Incompatible" in a.explanation.alternatives_considered[0].rejection_reason
+
+    # Also test zero spare capacity across otherwise compatible hub
+    full_hub = chilled_only.model_copy(update={"occupied_capacity": 3})
+    vac = _failing_shipment("SHP-VAC", GeoPoint(lat=41.91, lon=-87.81), value=300_000.0)
+    scn_full = Scenario(
+        scenario_id="SCN-FULL",
+        seed=10,
+        name="Zero Capacity",
+        description="Checks no over-allocation",
+        region_center=GeoPoint(lat=41.9, lon=-87.8),
+        shipments=[vac],
+        facilities=[full_hub],
+    )
+    _, plan_full = RescuePlanner().create_plan(scn_full)
+    assert plan_full.capacity_conflicts == 0
+    assert plan_full.assignments[0].action == "CONTINUE_ROUTE"
+
+
+def test_committed_assignment_survives_unrelated_outage_and_records_explanation() -> None:
+    scenario = generate_scenario(seed=42, num_shipments=12)
+    planner = RescuePlanner()
+    _, plan = planner.create_plan(scenario)
+    rescued = [a for a in plan.assignments if a.action == "RESCUE" and a.primary_facility_id]
+    assert len(rescued) >= 2
+
+    committed_target = rescued[0]
+    committed_plan = commit_assignment(plan, committed_target.shipment_id)
+    by_sid = {a.shipment_id: a for a in committed_plan.assignments}
+    assert by_sid[committed_target.shipment_id].state == "COMMITTED"
+    assert by_sid[committed_target.shipment_id].explanation is not None
+    selected_evals = [
+        alt
+        for alt in by_sid[committed_target.shipment_id].explanation.alternatives_considered
+        if alt.status == "SELECTED"
+    ]
+    assert len(selected_evals) == 1
+    assert selected_evals[0].facility_id == committed_target.primary_facility_id
+
+    # Find another operational hub distinct from committed_target.primary_facility_id
+    other_hub = next(
+        f.facility_id
+        for f in scenario.facilities
+        if f.operational and f.facility_id != committed_target.primary_facility_id
+    )
+    _, _, replanned = planner.replan_after_disruption(
+        scenario=scenario,
+        previous_plan=committed_plan,
+        event=DisruptionEvent(
+            event_type="FACILITY_OUTAGE",
+            target_id=other_hub,
+            description="Unrelated hub outage",
+        ),
+    )
+    re_by_sid = {a.shipment_id: a for a in replanned.assignments}
+    assert re_by_sid[committed_target.shipment_id].state == "COMMITTED"
+    assert (
+        re_by_sid[committed_target.shipment_id].primary_facility_id
+        == committed_target.primary_facility_id
+    )

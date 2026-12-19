@@ -24,3 +24,7 @@ def test_benchmark_is_reproducible_and_outperforms_baselines() -> None:
     assert df.rescued_shipments > near.rescued_shipments
     assert df.total_operational_loss_usd < urg.total_operational_loss_usd
     assert df.total_operational_loss_usd < near.total_operational_loss_usd
+    assert df.loss_ci95_usd >= 0.0
+    assert r1.prediction_validation is not None
+    assert len(r1.regime_breakdown) >= 1
+    assert len(r1.ablations) == 4
