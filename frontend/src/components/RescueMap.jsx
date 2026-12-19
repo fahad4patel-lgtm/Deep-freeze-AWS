@@ -29,28 +29,25 @@ export function RescueMap({
 }) {
   const projected = useMemo(() => {
     if (!scenario) return { shipPts: {}, hubPts: {} };
-    const allPts = [
-      ...scenario.shipments.map((s) => s.location),
-      ...scenario.facilities.map((f) => f.location),
-    ];
-    const lats = allPts.map((p) => p.lat);
-    const lons = allPts.map((p) => p.lon);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLon = Math.min(...lons);
-    const maxLon = Math.max(...lons);
-    const latSpan = Math.max(0.18, maxLat - minLat);
-    const lonSpan = Math.max(0.24, maxLon - minLon);
+    // Stabilize map projection around fixed facilities so shipments visibly move relative to hubs
+    const anchorPts = scenario.facilities.map((f) => f.location);
+    const lats = anchorPts.map((p) => p.lat);
+    const lons = anchorPts.map((p) => p.lon);
+    const minLat = Math.min(...lats) - 0.08;
+    const maxLat = Math.max(...lats) + 0.08;
+    const minLon = Math.min(...lons) - 0.10;
+    const maxLon = Math.max(...lons) + 0.10;
+    const latSpan = Math.max(0.24, maxLat - minLat);
+    const lonSpan = Math.max(0.30, maxLon - minLon);
 
-    // Spacious full-card projection (viewBox 840 x 560)
     const xMin = 90;
     const xMax = 750;
     const yMin = 75;
     const yMax = 475;
 
     const project = (loc) => {
-      const nx = (loc.lon - minLon) / lonSpan;
-      const ny = 1 - (loc.lat - minLat) / latSpan;
+      const nx = Math.max(-0.06, Math.min(1.06, (loc.lon - minLon) / lonSpan));
+      const ny = Math.max(-0.06, Math.min(1.06, 1 - (loc.lat - minLat) / latSpan));
       return {
         x: xMin + nx * (xMax - xMin),
         y: yMin + ny * (yMax - yMin),
@@ -231,8 +228,11 @@ export function RescueMap({
           if (!pt) return null;
           const isTarget = fac.facility_id === targetFacId;
           const isBackup = fac.facility_id === backupFacId;
-          const available = fac.operational
-            ? Math.max(0, fac.total_capacity - fac.occupied_capacity)
+          const assignedHere = Object.values(assignmentsById).filter(
+            (a) => a.action === "RESCUE" && a.primary_facility_id === fac.facility_id
+          ).length;
+          const remainingAfterRescues = fac.operational
+            ? Math.max(0, fac.total_capacity - fac.occupied_capacity - assignedHere)
             : 0;
           const short = shortHubCode(fac.facility_id);
 
@@ -267,9 +267,9 @@ export function RescueMap({
                   fill="none"
                 />
                 <rect
-                  x={pt.x - 46}
+                  x={pt.x - 52}
                   y={pt.y + 28}
-                  width="92"
+                  width="104"
                   height="22"
                   rx="11"
                   fill="var(--map-label-bg)"
@@ -284,7 +284,7 @@ export function RescueMap({
                   fontWeight="600"
                   fill="var(--accent-fg)"
                 >
-                  {short}
+                  {short} {remainingAfterRescues} free
                 </text>
               </g>
             );
@@ -294,8 +294,8 @@ export function RescueMap({
             ? `${short} (OFF)`
             : isBackup
             ? `${short} · backup`
-            : `${short} ${available}/${fac.total_capacity}`;
-          const labelW = Math.max(82, labelText.length * 7 + 16);
+            : `${short} ${remainingAfterRescues} free`;
+          const labelW = Math.max(88, labelText.length * 7 + 16);
 
           return (
             <g key={fac.facility_id}>
@@ -337,7 +337,7 @@ export function RescueMap({
           );
         })}
 
-        {/* Non-Selected Shipments */}
+        {/* Non-Selected Shipments (smoothly animated movement via CSS transform) */}
         {scenario.shipments.map((s) => {
           if (s.shipment_id === selectedShipmentId) return null;
           const pt = projected.shipPts[s.shipment_id];
@@ -346,11 +346,13 @@ export function RescueMap({
           const isCrit = a.risk_tier === "CRITICAL";
           const isWarn = a.risk_tier === "HIGH" || a.risk_tier === "MODERATE";
           const color = isCrit ? "var(--red)" : isWarn ? "var(--amber)" : "var(--green)";
+          const offlineSensor = s.sensor_status === "DISCONNECTED";
 
           return (
             <g
               key={s.shipment_id}
-              className="map-node"
+              className="map-node map-marker"
+              style={{ transform: `translate(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px)` }}
               tabIndex={0}
               role="button"
               aria-label={`Select ${s.shipment_id}`}
@@ -362,11 +364,19 @@ export function RescueMap({
                 }
               }}
             >
-              <circle cx={pt.x} cy={pt.y} r={isCrit ? 6.5 : 5} fill={color} />
+              <circle
+                cx="0"
+                cy="0"
+                r={isCrit ? 6.5 : 5}
+                fill={color}
+                stroke={offlineSensor ? "var(--text-main)" : "none"}
+                strokeDasharray={offlineSensor ? "2 2" : undefined}
+                strokeWidth="1.4"
+              />
               {isCrit && (
                 <circle
-                  cx={pt.x}
-                  cy={pt.y}
+                  cx="0"
+                  cy="0"
                   r="6.5"
                   fill="none"
                   stroke="var(--red)"
@@ -380,10 +390,17 @@ export function RescueMap({
 
         {/* Selected Shipment Pin */}
         {selectedShipment && selShipPt && (
-          <g className="map-node">
+          <g
+            className="map-node map-marker"
+            style={{
+              transform: `translate(${selShipPt.x.toFixed(1)}px, ${selShipPt.y.toFixed(
+                1
+              )}px)`,
+            }}
+          >
             <circle
-              cx={selShipPt.x}
-              cy={selShipPt.y}
+              cx="0"
+              cy="0"
               r="9"
               fill={
                 selectedAssessment?.risk_tier === "LOW"
@@ -394,8 +411,8 @@ export function RescueMap({
               }
             />
             <circle
-              cx={selShipPt.x}
-              cy={selShipPt.y}
+              cx="0"
+              cy="0"
               r="9"
               fill="none"
               stroke={
@@ -404,10 +421,10 @@ export function RescueMap({
               strokeWidth="2"
               className="pulse"
             />
-            <circle cx={selShipPt.x} cy={selShipPt.y} r="3" fill="var(--bg-surface)" />
+            <circle cx="0" cy="0" r="3" fill="var(--bg-surface)" />
             <rect
-              x={selShipPt.x - 42}
-              y={selShipPt.y - 36}
+              x="-42"
+              y="-36"
               width="84"
               height="22"
               rx="11"
@@ -415,8 +432,8 @@ export function RescueMap({
               stroke="var(--border-strong)"
             />
             <text
-              x={selShipPt.x}
-              y={selShipPt.y - 21}
+              x="0"
+              y="-21"
               textAnchor="middle"
               fontFamily="JetBrains Mono, monospace"
               fontSize="11"

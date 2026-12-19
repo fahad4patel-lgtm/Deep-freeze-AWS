@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -25,7 +26,7 @@ from deepfreeze.models import (
 from deepfreeze.repository import PlanBundle, StateRepository, create_repository
 from deepfreeze.rescue_planner import RescuePlanner
 from deepfreeze.risk_engine import RiskEngine
-from deepfreeze.simulator import generate_scenario
+from deepfreeze.simulator import advance_scenario_step, generate_scenario
 
 
 class GenerateScenarioRequest(BaseModel):
@@ -33,14 +34,18 @@ class GenerateScenarioRequest(BaseModel):
     num_shipments: int = Field(12, ge=3, le=30)
 
 
+class StepScenarioRequest(BaseModel):
+    dt_min: float = Field(5.0, ge=1.0, le=20.0)
+
+
 class RunBenchmarkRequest(BaseModel):
     seeds: list[int] = Field(
-        default_factory=lambda: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51],
+        default_factory=lambda: list(range(42, 92)),
         min_length=1,
-        max_length=25,
+        max_length=100,
     )
     num_shipments: int = Field(12, ge=4, le=24)
-    num_simulations: int = Field(400, ge=100, le=2000)
+    num_simulations: int = Field(300, ge=100, le=2000)
 
 
 class ScenarioPlanResponse(BaseModel):
@@ -83,6 +88,12 @@ def create_app(repository: StateRepository | None = None) -> FastAPI:
             "service": "deepfreeze",
             "version": __version__,
             "storage_backend": repo.backend_name,
+            "runtime": "aws-lambda"
+            if os.getenv("AWS_LAMBDA_FUNCTION_NAME")
+            else "uvicorn-local",
+            "reports_bucket": os.getenv("DEEPFREEZE_REPORTS_BUCKET", "").strip()
+            or "local",
+            "region": os.getenv("AWS_REGION", "").strip() or "local",
         }
 
     @app.get("/scenarios")
@@ -139,6 +150,32 @@ def create_app(repository: StateRepository | None = None) -> FastAPI:
             scenario=updated_scenario,
             assessments=assessments,
             plan=replanned,
+            updated_at_iso=new_bundle.updated_at_iso,
+            previous_plan_id=bundle.plan.plan_id,
+        )
+
+    @app.post("/scenarios/{scenario_id}/step", response_model=ScenarioPlanResponse)
+    def step_scenario(
+        scenario_id: str, req: StepScenarioRequest | None = None
+    ) -> ScenarioPlanResponse:
+        bundle = repo.get_bundle(scenario_id)
+        if bundle is None:
+            raise HTTPException(
+                status_code=404, detail=f"Scenario {scenario_id} not found"
+            )
+        dt = req.dt_min if req is not None else 5.0
+        stepped = advance_scenario_step(bundle.scenario, bundle.plan, dt_min=dt)
+        assessments, updated_plan = planner.create_plan(
+            stepped, previous_plan=bundle.plan
+        )
+        new_bundle = PlanBundle(
+            scenario=stepped, assessments=assessments, plan=updated_plan
+        )
+        repo.save_bundle(new_bundle)
+        return ScenarioPlanResponse(
+            scenario=stepped,
+            assessments=assessments,
+            plan=updated_plan,
             updated_at_iso=new_bundle.updated_at_iso,
             previous_plan_id=bundle.plan.plan_id,
         )
@@ -204,7 +241,9 @@ def create_app(repository: StateRepository | None = None) -> FastAPI:
     def get_latest_benchmark() -> BenchmarkReport:
         report = repo.get_latest_benchmark()
         if report is None:
-            report = run_benchmark(seeds=[42, 43, 44, 45, 46], num_simulations=350)
+            report = run_benchmark(
+                seeds=list(range(42, 92)), num_simulations=300
+            )
             repo.save_benchmark(report)
         return report
 

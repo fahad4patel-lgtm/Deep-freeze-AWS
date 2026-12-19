@@ -1,4 +1,5 @@
-import { Award, Play, ShieldCheck, TrendingDown } from "lucide-react";
+import { useState } from "react";
+import { Award, Download, Play, ShieldCheck, TrendingDown } from "lucide-react";
 
 function formatUsd(amount) {
   if (amount === undefined || amount === null) return "$0";
@@ -83,6 +84,8 @@ function OutcomeTable({ outcomes }) {
 }
 
 export function CompareView({ comparison, benchmarkReport, busy, onRunBenchmark }) {
+  const [scenarioCount, setScenarioCount] = useState(50);
+
   const headlineOutcomes = benchmarkReport?.outcomes || comparison?.outcomes || [];
   const dfRow = findStrategy(headlineOutcomes, "deepfreeze");
   const greedyRow = findStrategy(headlineOutcomes, "greedy");
@@ -99,6 +102,20 @@ export function CompareView({ comparison, benchmarkReport, busy, onRunBenchmark 
       ? Math.round((lossPrevented / greedyRow.total_operational_loss_usd) * 100)
       : null;
 
+  const handleExportJson = () => {
+    const payload = benchmarkReport || comparison;
+    if (!payload) return;
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${payload.benchmark_id || payload.scenario_id || "deepfreeze-report"}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
       <div className="summary-cards">
@@ -110,7 +127,10 @@ export function CompareView({ comparison, benchmarkReport, busy, onRunBenchmark 
             <Award size={14} color="var(--green-fg)" />
             Extra Shipments Saved vs. Greedy
           </span>
-          <span className="hero-metric-val mono" style={{ fontSize: "28px", color: "var(--green-fg)" }}>
+          <span
+            className="hero-metric-val mono"
+            style={{ fontSize: "28px", color: "var(--green-fg)" }}
+          >
             {extraSaved !== null ? `${extraSaved >= 0 ? "+" : ""}${extraSaved}` : "--"}
           </span>
           <span className="card-meta">
@@ -128,7 +148,10 @@ export function CompareView({ comparison, benchmarkReport, busy, onRunBenchmark 
             <TrendingDown size={14} color="var(--accent)" />
             Cargo Loss Prevented
           </span>
-          <span className="hero-metric-val mono" style={{ fontSize: "28px", color: "var(--accent-fg)" }}>
+          <span
+            className="hero-metric-val mono"
+            style={{ fontSize: "28px", color: "var(--accent-fg)" }}
+          >
             {lossPrevented !== null ? formatUsd(lossPrevented) : "--"}
           </span>
           <span className="card-meta">
@@ -170,24 +193,49 @@ export function CompareView({ comparison, benchmarkReport, busy, onRunBenchmark 
       </section>
 
       <section className="card">
-        <div className="card-header">
+        <div className="card-header" style={{ flexWrap: "wrap" }}>
           <div>
-            <h2 className="card-title">10-Seed Ground-Truth Benchmark</h2>
+            <h2 className="card-title">Reproducible Ground-Truth Benchmark</h2>
             <p className="card-meta" style={{ margin: "3px 0 0" }}>
               {benchmarkReport
-                ? `${benchmarkReport.scenarios_evaluated} randomized cold-chain crises (seeds ${benchmarkReport.seeds.join(", ")})`
-                : "Aggregated evaluation across 10 independent fleet crises"}
+                ? `${benchmarkReport.scenarios_evaluated} independent cold-chain crises evaluated (seeds ${benchmarkReport.seeds[0]}..${benchmarkReport.seeds[benchmarkReport.seeds.length - 1]}, with mid-flight hub outage tests)`
+                : "Aggregated evaluation across reproducible fleet crises"}
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={busy}
-            onClick={onRunBenchmark}
-          >
-            <Play size={14} />
-            {busy ? "Running..." : "Re-run 10-Seed Benchmark"}
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <label className="theme-box">
+              <span>Scenarios</span>
+              <select
+                className="theme-select"
+                value={scenarioCount}
+                onChange={(e) => setScenarioCount(Number(e.target.value))}
+                aria-label="Benchmark scenario count"
+                disabled={busy}
+              >
+                <option value={10}>10 (Quick)</option>
+                <option value={50}>50 (Standard)</option>
+                <option value={100}>100 (Full Stress)</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={busy}
+              onClick={() => onRunBenchmark(scenarioCount)}
+            >
+              <Play size={14} />
+              {busy ? "Running..." : `Run ${scenarioCount}-Seed Benchmark`}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={!benchmarkReport && !comparison}
+              onClick={handleExportJson}
+            >
+              <Download size={14} />
+              Export JSON
+            </button>
+          </div>
         </div>
         <OutcomeTable outcomes={benchmarkReport?.outcomes} />
       </section>

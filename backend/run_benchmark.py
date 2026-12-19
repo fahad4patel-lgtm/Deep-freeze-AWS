@@ -16,7 +16,7 @@ from deepfreeze.benchmark import run_benchmark
 
 def main() -> None:
     console = Console(width=140)
-    console.print("[bold cyan]Running DEEPFREEZE Reproducible Benchmark (10 Seeds)...[/]")
+    console.print("[bold cyan]Running DEEPFREEZE Reproducible Benchmark (50 Scenarios)...[/]")
     report = run_benchmark()
 
     table = Table(title=f"DEEPFREEZE Benchmark Report ({report.scenarios_evaluated} Scenarios)")

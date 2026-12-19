@@ -66,6 +66,17 @@ def test_api_lifecycle_generate_disrupt_compare_and_benchmark(tmp_path: Path) ->
     assert compared.status_code == 200
     assert len(compared.json()["outcomes"]) == 3
 
+    stepped = client.post(f"/scenarios/{sid}/step", json={"dt_min": 5.0})
+    assert stepped.status_code == 200
+    step_body = stepped.json()
+    assert step_body["previous_plan_id"] == d_body["plan"]["plan_id"]
+    old_coords = {s["shipment_id"]: s["location"] for s in d_body["scenario"]["shipments"]}
+    moved = any(
+        s["location"] != old_coords[s["shipment_id"]]
+        for s in step_body["scenario"]["shipments"]
+    )
+    assert moved
+
     bmk = client.post(
         "/benchmarks/run",
         json={"seeds": [42, 43], "num_shipments": 8, "num_simulations": 250},
@@ -99,3 +110,82 @@ def test_dynamodb_decimal_roundtrip() -> None:
     rehydrated = PlanBundle.from_dict(decoded)
     assert rehydrated.plan.plan_id == plan.plan_id
     assert len(rehydrated.scenario.shipments) == 4
+
+
+def test_dynamodb_repository_supports_local_docker_endpoint(monkeypatch) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    from deepfreeze.repository import create_repository
+
+    created_tables: list[dict] = []
+
+    class FakeClient:
+        def list_tables(self) -> dict:
+            return {"TableNames": []}
+
+        def create_table(self, **kwargs) -> dict:
+            created_tables.append(kwargs)
+            return {"TableDescription": {"TableName": kwargs["TableName"]}}
+
+    class FakeTable:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+    class FakeDynamoResource:
+        def __init__(self) -> None:
+            self.meta = SimpleNamespace(client=FakeClient())
+
+        def Table(self, name: str) -> FakeTable:
+            return FakeTable(name)
+
+    fake_boto3_calls: list[dict] = []
+
+    def fake_resource(service: str, **kwargs):
+        fake_boto3_calls.append({"service": service, **kwargs})
+        return FakeDynamoResource()
+
+    fake_boto3 = SimpleNamespace(resource=fake_resource)
+    fake_botocore_exceptions = SimpleNamespace(
+        ClientError=Exception,
+        EndpointConnectionError=ConnectionError,
+    )
+    monkeypatch.setitem(sys.modules, "boto3", fake_boto3)
+    monkeypatch.setitem(sys.modules, "botocore", SimpleNamespace(exceptions=fake_botocore_exceptions))
+    monkeypatch.setitem(sys.modules, "botocore.exceptions", fake_botocore_exceptions)
+    monkeypatch.setenv("DEEPFREEZE_DYNAMODB_TABLE", "deepfreeze-local-state")
+    monkeypatch.setenv("DEEPFREEZE_DYNAMODB_ENDPOINT", "http://dynamodb-local:8000")
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+
+    repo = create_repository()
+    assert repo.backend_name == "dynamodb:deepfreeze-local-state"
+    assert fake_boto3_calls[0]["endpoint_url"] == "http://dynamodb-local:8000"
+    assert created_tables[0]["TableName"] == "deepfreeze-local-state"
+    assert [k["AttributeName"] for k in created_tables[0]["KeySchema"]] == ["PK", "SK"]
+
+
+def test_archive_benchmark_to_s3_uploads_when_bucket_configured(monkeypatch) -> None:
+    import json as _json
+    import sys
+    from types import SimpleNamespace
+
+    from deepfreeze.benchmark import run_benchmark
+    from deepfreeze.repository import archive_benchmark_to_s3
+
+    uploaded: list[dict] = []
+
+    class FakeS3Client:
+        def put_object(self, **kwargs) -> dict:
+            uploaded.append(kwargs)
+            return {"ETag": "mock-etag"}
+
+    monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=lambda *a, **kw: FakeS3Client()))
+    monkeypatch.setenv("DEEPFREEZE_REPORTS_BUCKET", "deepfreeze-reports-test")
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+
+    report = run_benchmark(seeds=[42], num_shipments=6, num_simulations=150)
+    uri = archive_benchmark_to_s3(report)
+    assert uri == f"s3://deepfreeze-reports-test/reports/{report.benchmark_id}.json"
+    assert len(uploaded) == 1
+    assert uploaded[0]["ContentType"] == "application/json"
+    assert _json.loads(uploaded[0]["Body"].decode("utf-8"))["benchmark_id"] == report.benchmark_id

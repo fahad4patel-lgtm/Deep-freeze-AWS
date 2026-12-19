@@ -1,53 +1,17 @@
 export const THEMES = {
-  baltic: {
-    id: "baltic",
-    name: "Baltic Petrol",
-    mode: "dark",
-    accent: "#4FD1C5",
-    accentBright: "#6EE7DC",
-    red: "#F25F5C",
-    redSoft: "#FF8F8C",
-    amber: "#EAB308",
-    green: "#38C97E",
-    beacon: "#EDF4F5",
-  },
   carbon: {
     id: "carbon",
     name: "Carbon & Ice",
     mode: "dark",
     accent: "#6EA8FE",
     accentBright: "#8CBCFF",
+    pink: "#F1B6CA",
     red: "#EF5B5B",
     redSoft: "#FF9191",
     amber: "#E5A93B",
     green: "#38C982",
     beacon: "#F2F4F7",
   },
-  paper: {
-    id: "paper",
-    name: "Cryo Lab Paper",
-    mode: "light",
-    accent: "#0F766E",
-    accentBright: "#14B8A6",
-    red: "#D92D20",
-    redSoft: "#F04438",
-    amber: "#B45309",
-    green: "#15803D",
-    beacon: "#171A1C",
-  },
-  swiss: {
-    id: "swiss",
-    name: "Swiss Freight",
-    mode: "light",
-    accent: "#175CD3",
-    accentBright: "#3B82F6",
-    red: "#D92D20",
-    redSoft: "#F04438",
-    amber: "#B45309",
-    green: "#15803D",
-    beacon: "#0F172A",
-  },
 };
 
-export const THEME_LIST = Object.values(THEMES);
-export const DEFAULT_THEME_ID = "baltic";
+export const DEFAULT_THEME_ID = "carbon";

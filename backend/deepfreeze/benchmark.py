@@ -130,10 +130,10 @@ def _pick_realistic_disruption(scenario: Scenario, plan: RescuePlan) -> Disrupti
 def run_benchmark(
     seeds: list[int] | None = None,
     num_shipments: int = 12,
-    num_simulations: int = 500,
+    num_simulations: int = 300,
 ) -> BenchmarkReport:
     """Evaluate DEEPFREEZE against baselines over fixed reproducible random seeds."""
-    eval_seeds = seeds or [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+    eval_seeds = seeds or list(range(42, 92))
     risk_engine = RiskEngine(num_simulations=num_simulations)
     planner = RescuePlanner(risk_engine=risk_engine)
 

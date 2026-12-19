@@ -165,15 +165,21 @@ class RiskEngine:
         )
         breach_times[already_breached] = 0.0
 
+        worsening_mask = rng.random(size=(n, num_steps)) < degrade_prob[:, None]
+        health_drops = rng.uniform(0.04, 0.14, size=(n, num_steps))
+        step_noise = rng.normal(
+            0.0, 0.065 * np.sqrt(self.step_min), size=(n, num_steps)
+        )
+
         for step_idx in range(1, num_steps + 1):
-            worsening = rng.random(size=n) < degrade_prob
+            col_idx = step_idx - 1
             health = np.where(
-                worsening,
-                np.maximum(0.0, health - rng.uniform(0.04, 0.14, size=n)),
+                worsening_mask[:, col_idx],
+                np.maximum(0.0, health - health_drops[:, col_idx]),
                 health,
             )
             next_t = thermostat_step(
-                temp_c=temps[:, step_idx - 1],
+                temp_c=temps[:, col_idx],
                 ambient_temp_c=shipment.ambient_temp_c,
                 target_temp_c=shipment.target_temp_c,
                 cooling_health=health,
@@ -181,7 +187,7 @@ class RiskEngine:
                 cooling_power_c_per_min=cool_power_samples,
                 dt_min=self.step_min,
             )
-            next_t = next_t + rng.normal(0.0, 0.065 * np.sqrt(self.step_min), size=n)
+            next_t = next_t + step_noise[:, col_idx]
             temps[:, step_idx] = next_t
 
             newly_breached = np.isinf(breach_times) & (
@@ -189,21 +195,19 @@ class RiskEngine:
             )
             breach_times[newly_breached] = minutes[step_idx]
 
-        # Build trajectory summary for visualization and downstream auditing
-        trajectory: list[RiskTrajectoryPoint] = []
-        for idx, minute in enumerate(minutes):
-            col = temps[:, idx]
-            trajectory.append(
-                RiskTrajectoryPoint(
-                    minute=float(minute),
-                    p10_temp_c=round(float(np.percentile(col, 10)), 2),
-                    p50_temp_c=round(float(np.percentile(col, 50)), 2),
-                    p90_temp_c=round(float(np.percentile(col, 90)), 2),
-                    breach_prob_by_minute=round(
-                        float(np.mean(breach_times <= minute)), 4
-                    ),
-                )
+        # Build trajectory summary for visualization and downstream auditing in vectorized passes
+        p10_all, p50_all, p90_all = np.percentile(temps, [10, 50, 90], axis=0)
+        breach_probs_all = np.mean(breach_times[:, None] <= minutes[None, :], axis=0)
+        trajectory: list[RiskTrajectoryPoint] = [
+            RiskTrajectoryPoint(
+                minute=float(minute),
+                p10_temp_c=round(float(p10_all[idx]), 2),
+                p50_temp_c=round(float(p50_all[idx]), 2),
+                p90_temp_c=round(float(p90_all[idx]), 2),
+                breach_prob_by_minute=round(float(breach_probs_all[idx]), 4),
             )
+            for idx, minute in enumerate(minutes)
+        ]
 
         eval_window = min(self.horizon_min, shipment.eta_destination_min)
         breach_prob = float(np.mean(breach_times <= eval_window))

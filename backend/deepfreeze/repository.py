@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -137,6 +138,7 @@ class LocalStateRepository(StateRepository):
     def save_benchmark(self, report: BenchmarkReport) -> None:
         self._benchmark = report
         self._flush()
+        archive_benchmark_to_s3(report)
 
     def get_latest_benchmark(self) -> BenchmarkReport | None:
         return self._benchmark
@@ -165,14 +167,58 @@ def _from_dynamodb_value(obj: Any) -> Any:
 
 
 class DynamoDBRepository(StateRepository):
-    """Single-table Amazon DynamoDB persistence for serverless AWS Lambda deployment."""
+    """Single-table Amazon DynamoDB persistence for serverless AWS and local Docker."""
 
-    def __init__(self, table_name: str, region_name: str | None = None) -> None:
+    def __init__(
+        self,
+        table_name: str,
+        region_name: str | None = None,
+        endpoint_url: str | None = None,
+    ) -> None:
         import boto3  # Imported lazily so local dev runs without boto3 installed
 
         self._table_name = table_name
-        dynamodb = boto3.resource("dynamodb", region_name=region_name)
+        self._endpoint_url = endpoint_url
+        resource_kwargs: dict[str, Any] = {"region_name": region_name}
+        if endpoint_url:
+            resource_kwargs["endpoint_url"] = endpoint_url
+        dynamodb = boto3.resource("dynamodb", **resource_kwargs)
+        if endpoint_url:
+            self._ensure_local_table(dynamodb, table_name)
         self._table = dynamodb.Table(table_name)
+
+    @staticmethod
+    def _ensure_local_table(dynamodb: Any, table_name: str) -> None:
+        """Create the single-table schema on local DynamoDB (Docker) if missing."""
+        from botocore.exceptions import ClientError, EndpointConnectionError
+
+        for attempt in range(8):
+            try:
+                client = dynamodb.meta.client
+                existing = client.list_tables().get("TableNames", [])
+                if table_name in existing:
+                    return
+                client.create_table(
+                    TableName=table_name,
+                    BillingMode="PAY_PER_REQUEST",
+                    AttributeDefinitions=[
+                        {"AttributeName": "PK", "AttributeType": "S"},
+                        {"AttributeName": "SK", "AttributeType": "S"},
+                    ],
+                    KeySchema=[
+                        {"AttributeName": "PK", "KeyType": "HASH"},
+                        {"AttributeName": "SK", "KeyType": "RANGE"},
+                    ],
+                )
+                return
+            except ClientError as exc:
+                if exc.response.get("Error", {}).get("Code") == "ResourceInUseException":
+                    return
+                raise
+            except (EndpointConnectionError, OSError):
+                if attempt == 7:
+                    raise
+                time.sleep(1.0)
 
     @property
     def backend_name(self) -> str:
@@ -235,6 +281,7 @@ class DynamoDBRepository(StateRepository):
             }
         )
         self._table.put_item(Item=item)
+        archive_benchmark_to_s3(report)
 
     def get_latest_benchmark(self) -> BenchmarkReport | None:
         resp = self._table.get_item(Key={"PK": "BENCHMARK", "SK": "LATEST"})
@@ -244,12 +291,33 @@ class DynamoDBRepository(StateRepository):
         return BenchmarkReport.model_validate(_from_dynamodb_value(item["payload"]))
 
 
+def archive_benchmark_to_s3(report: BenchmarkReport) -> str | None:
+    """Persist benchmark JSON report to Amazon S3 when DEEPFREEZE_REPORTS_BUCKET is set."""
+    bucket = os.getenv("DEEPFREEZE_REPORTS_BUCKET", "").strip()
+    if not bucket:
+        return None
+    import boto3
+
+    key = f"reports/{report.benchmark_id}.json"
+    client = boto3.client("s3", region_name=os.getenv("AWS_REGION"))
+    client.put_object(
+        Bucket=bucket,
+        Key=key,
+        Body=report.model_dump_json(indent=2).encode("utf-8"),
+        ContentType="application/json",
+    )
+    return f"s3://{bucket}/{key}"
+
+
 def create_repository() -> StateRepository:
     """Create DynamoDB repository when configured, otherwise local file persistence."""
     table_name = os.getenv("DEEPFREEZE_DYNAMODB_TABLE", "").strip()
     if table_name:
+        endpoint_url = os.getenv("DEEPFREEZE_DYNAMODB_ENDPOINT", "").strip() or None
         return DynamoDBRepository(
-            table_name=table_name, region_name=os.getenv("AWS_REGION")
+            table_name=table_name,
+            region_name=os.getenv("AWS_REGION"),
+            endpoint_url=endpoint_url,
         )
     local_path = os.getenv("DEEPFREEZE_LOCAL_STATE_PATH", "").strip()
     if local_path:

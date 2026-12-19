@@ -199,7 +199,7 @@ export function HubCapacityView({
         <div className="card-header">
           <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <Activity size={15} color="var(--accent)" />
-            Operations Log
+            Incident &amp; Replanning Timeline
           </h2>
           <span className="card-meta">{eventLog.length} recorded events</span>
         </div>

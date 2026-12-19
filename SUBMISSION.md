@@ -1,0 +1,74 @@
+# DEEPFREEZE — AWS Winter Hacks 2026 Submission Pack
+
+> **Tagline:** Don't just detect the failure. Decide how to prevent the loss.
+
+---
+
+## 1. Project Writeup (For WeMakeDevs / Submission Form)
+
+### Problem
+Temperature-sensitive biologics, mRNA vaccines, and frozen plasma are lost every day when transit refrigeration degrades, sensors drop offline, or highway delays erode safety margins. Conventional cold-chain monitors only raise threshold alerts *after* a shipment warms up—leaving dispatchers guessing who is most urgent, which nearby depots actually have compatible spare bays, and how to recover when a cold-storage hub itself goes down.
+
+### What DEEPFREEZE Built
+DEEPFREEZE is an **uncertainty-aware cold-chain rescue intelligence platform** structured around four genuinely working engineering components:
+
+1. **Hidden Ground-Truth Simulator & Live Corridor Stepper ([backend/deepfreeze/simulator.py](backend/deepfreeze/simulator.py))**
+   - Models thermostat-clamped Newton thermal dynamics, compressor degradation, road travel distances, and noisy/disconnected sensors separately from the planner (`RiskEngine` never inspects `shipment.ground_truth`).
+   - Supports mid-flight shocks (`FACILITY_OUTAGE`, `COOLING_FAILURE`, `SENSOR_BLACKOUT`, `TRAFFIC_DELAY`) and live 5-minute corridor time-stepping (`POST /scenarios/{id}/step`).
+
+2. **Monte Carlo Uncertainty-Aware Risk Engine ([backend/deepfreeze/risk_engine.py](backend/deepfreeze/risk_engine.py))**
+   - Fits a Kalman-weighted recency trend on noisy observations, anchors missing-sensor drift against physical insulation loss rates (never assuming silent sensors are safe), and runs vectorized Monte Carlo rollouts.
+   - Outputs calibrated **P10–P90 time-to-breach intervals**, continuous breach probability curves, prediction confidence scores, and expected unrescued loss in USD.
+
+3. **Global Min-Cost Allocation & Minimal-Disruption Replanning ([backend/deepfreeze/allocation_engine.py](backend/deepfreeze/allocation_engine.py), [backend/deepfreeze/rescue_planner.py](backend/deepfreeze/rescue_planner.py))**
+   - Formulates multi-shipment fleet rescue as a discrete bay-slot linear sum assignment solved globally via SciPy's Hungarian algorithm (`linear_sum_assignment`), jointly weighting cargo value, survival probability during transit, facility compatibility, and bay scarcity.
+   - Generates contingency backup hubs and preserves unaffected prior commitments during outages using explicit replanning switch penalties (`replanning_stability`).
+
+4. **Reproducible 50–100 Scenario Ground-Truth Benchmark ([backend/deepfreeze/benchmark.py](backend/deepfreeze/benchmark.py))**
+   - Evaluates DEEPFREEZE head-to-head against **Nearest Available** and **Urgency-First Greedy** baselines across 50 reproducible crisis scenarios (`seeds 42..91`, 600 total shipments / 420 ground-truth at-risk):
+     - **DEEPFREEZE Min-Cost:** **244 rescued**, 257 breaches, **\$59,242,096** operational loss, **0 capacity conflicts**, 22.8m avg rescue drive, **86.8% replan stability**
+     - **Urgency-First Greedy:** 110 rescued, 366 breaches, \$97,449,775 operational loss, 0 conflicts, 18.6m avg, 94.3% stability
+     - **Nearest Available:** 112 rescued, 364 breaches, \$97,172,964 operational loss, 8 conflicts, 19.0m avg, 99.0% stability
+     - **Impact:** Saves **2.2x more shipments** and prevents **\$37.9M–\$38.2M (~39%)** in operational losses with zero bay double-bookings.
+
+### Where AWS Fits
+DEEPFREEZE uses genuine AWS serverless architecture defined as Infrastructure-as-Code in [infra/template.yaml](infra/template.yaml) and tested via AWS SAM + Docker:
+- **Amazon API Gateway (HTTP API v2):** Exposes `/{proxy+}` REST endpoints with CORS for the operational dashboard.
+- **AWS Lambda (Container Image — Python 3.12 + `Mangum`):** Runs FastAPI ([backend/deepfreeze/lambda_handler.py](backend/deepfreeze/lambda_handler.py)) with compiled `NumPy`/`SciPy` scientific dependencies ([infra/Dockerfile](infra/Dockerfile)).
+- **Amazon DynamoDB (Single-Table Design):** [backend/deepfreeze/repository.py](backend/deepfreeze/repository.py) swaps automatically from local persistence to `DynamoDBRepository` (`PK = "SCN#<id>"`, `SK = "LATEST"`, `PK = "BENCHMARK"`) with lossless `Decimal` serialization (`DEEPFREEZE_DYNAMODB_ENDPOINT` also enables local verification against `amazon/dynamodb-local` in Docker).
+- **Amazon S3 & CloudFront (OAC):** Hosts the static React dashboard privately behind CloudFront Origin Access Control and optionally archives immutable JSON benchmark reports (`archive_benchmark_to_s3()`).
+
+---
+
+## 2. Three-Minute Demo Video Recording Script (`0:00–3:00`)
+
+Open `http://127.0.0.1:5173` (using **Cryo Lab Paper** or **Baltic Petrol** palette, seed `42`):
+
+- **`0:00–0:15` — The Problem:**
+  Stay on **Live Dispatch**. Explain that biologics & vaccine shipments lose millions when refrigeration fails or sensors drop dark—alerts tell you *after* spoilage begins, not *where* to send competing trucks.
+- **`0:15–0:35` — Live Shipment Monitoring & Moving Markers:**
+  Click **Step +5m** (or toggle **Auto**). Point out truck pins gliding along corridor trajectories toward destinations/hubs as simulated temperatures stream into `TrajectoryChart`.
+- **`0:35–1:00` — Uncertainty-Aware Temperature Prediction:**
+  Select a high-risk or sensor-compromised shipment (or click **Sensor Drop**). Highlight the **P10–P90 Time before spoilage window**, the **Sensor Telemetry** status, **Prediction Confidence**, and widening forecast cone—showing DEEPFREEZE does *not* assume missing data means safe.
+- **`1:00–1:30` — Resource Competition Across Scarce Bays:**
+  Point to the **Needs Rescue** queue count vs. the **Hub Bay Availability Strip** below the map (and click **Hub Capacity** briefly to show discrete occupied vs. incoming bays across the 5 hubs).
+- **`1:30–1:55` — Optimized Primary + Backup Rescue Allocation:**
+  Return to **Live Dispatch**; show **If left on road** vs **If rescued now** savings, **Recommended Hub** + contingency **Backup**, and click **Dispatch Rescue**.
+- **`1:55–2:15` — Facility Failure & Minimal-Disruption Replanning:**
+  Click **Hub Outage** (or **Simulate Power Outage** in **Hub Capacity**). Point out the offline hub, rerouted vector on the map, **0 capacity conflicts**, and **Replan Stability %** preserving unaffected trucks.
+- **`2:15–2:40` — 50-Scenario Ground-Truth Benchmark Proof:**
+  Open **Compare & Benchmarks**. Show the live scenario comparison and **50-Scenario Ground-Truth Benchmark** (`244` vs `110–112` rescued, ~39% loss prevented, `0` conflicts; optionally click **Run 50-Seed Benchmark** live—runs in ~8–12s).
+- **`2:40–3:00` — Genuine AWS Architecture:**
+  Open **AWS Architecture**. Walk through **CloudFront + S3 -> API Gateway HTTP API -> Lambda Container (`Mangum` + SciPy) -> DynamoDB Single-Table & S3 Report Archive**, pointing out `infra/template.yaml` and live `/health` telemetry.
+
+---
+
+## 3. External Dependencies & AI Tooling Disclosure
+
+### External Open-Source Dependencies
+- **Backend & Scientific Stack:** Python 3.12, FastAPI, Pydantic v2, Uvicorn, Mangum, Boto3, NumPy, SciPy (`scipy.optimize.linear_sum_assignment`), Rich, Pytest, HTTPX.
+- **Frontend & Containers:** React 18, Vite, Lucide Icons (`lucide-react`), Nginx Alpine, Docker / Amazon DynamoDB Local.
+- **Fonts:** `Inter` and `JetBrains Mono` (Google Fonts).
+
+### AI Coding Tools Disclosure (Per AWS Winter Hacks Rules)
+- Built with assistance from **Google Antigravity** (AI coding agent) for iterative scaffolding, frontend React/CSS refactoring, FastAPI/DynamoDB/SAM infrastructure wiring, and test generation. All thermal ODE equations, Monte Carlo sampling, Hungarian solver modeling, ground-truth benchmark experiments, and test suites were verified directly in Python (`pytest`, `run_benchmark.py`) and browser builds (`vite build`).

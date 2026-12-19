@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -12,11 +13,13 @@ from deepfreeze.models import (
     DisruptionEvent,
     Facility,
     GeoPoint,
+    RescuePlan,
     Scenario,
     SensorStatus,
     Shipment,
     TelemetryReading,
     ThermalDynamics,
+    haversine_km,
 )
 
 
@@ -88,6 +91,23 @@ CARGO_SPECS: dict[CargoType, CargoSpec] = {
 }
 
 
+def _thermostat_step_scalar(
+    temp_c: float,
+    ambient_temp_c: float,
+    target_temp_c: float,
+    cooling_health: float,
+    insulation_loss_rate: float,
+    cooling_power_c_per_min: float,
+    dt_min: float,
+) -> float:
+    """Fast pure-Python scalar step matching `thermostat_step` physics."""
+    heat_gain_per_min = insulation_loss_rate * (ambient_temp_c - temp_c)
+    required_cooling = max(0.0, heat_gain_per_min + 0.12 * (temp_c - target_temp_c))
+    available_cooling = cooling_health * cooling_power_c_per_min
+    actual_cooling = min(available_cooling, required_cooling)
+    return temp_c + (heat_gain_per_min - actual_cooling) * dt_min
+
+
 def thermostat_step(
     temp_c: np.ndarray | float,
     ambient_temp_c: float,
@@ -132,23 +152,23 @@ def simulate_ground_truth_horizon(
         temp - shipment.max_temp_c,
     )
 
-    steps = max(1, int(np.ceil(duration_min / step_min)))
+    steps = max(1, int(math.ceil(duration_min / step_min)))
     actual_dt = duration_min / steps
+    noise_scale = 0.06 * math.sqrt(actual_dt)
+    step_noises = rng.normal(0.0, noise_scale, size=steps).tolist()
 
-    for _ in range(steps):
+    for noise_val in step_noises:
         health = max(0.0, health - gt.degradation_rate_per_min * actual_dt)
-        next_temp = float(
-            thermostat_step(
-                temp_c=temp,
-                ambient_temp_c=gt.ambient_temp_c,
-                target_temp_c=shipment.target_temp_c,
-                cooling_health=health,
-                insulation_loss_rate=gt.insulation_loss_rate,
-                cooling_power_c_per_min=gt.cooling_power_c_per_min,
-                dt_min=actual_dt,
-            )
+        next_temp = _thermostat_step_scalar(
+            temp_c=temp,
+            ambient_temp_c=gt.ambient_temp_c,
+            target_temp_c=shipment.target_temp_c,
+            cooling_health=health,
+            insulation_loss_rate=gt.insulation_loss_rate,
+            cooling_power_c_per_min=gt.cooling_power_c_per_min,
+            dt_min=actual_dt,
         )
-        next_temp += float(rng.normal(0.0, 0.06 * np.sqrt(actual_dt)))
+        next_temp += noise_val
         elapsed += actual_dt
         temp = next_temp
 
@@ -157,7 +177,8 @@ def simulate_ground_truth_horizon(
             shipment.min_temp_c - temp,
             temp - shipment.max_temp_c,
         )
-        max_excursion = max(max_excursion, excursion)
+        if excursion > max_excursion:
+            max_excursion = excursion
         if not breached and excursion > 0.0:
             breached = True
             breach_time = elapsed
@@ -529,5 +550,119 @@ def apply_disruption(scenario: Scenario, event: DisruptionEvent) -> Scenario:
                     shipment.eta_destination_min * (1.0 + 0.35 * event.severity), 1
                 )
                 break
+
+    return updated
+
+
+def advance_scenario_step(
+    scenario: Scenario,
+    plan: RescuePlan,
+    dt_min: float = 5.0,
+    step_seed: int | None = None,
+) -> Scenario:
+    """Advance fleet positions, true thermal physics, and live telemetry by dt_min."""
+    updated = copy.deepcopy(scenario)
+    seed_val = (
+        step_seed
+        if step_seed is not None
+        else scenario.seed * 7919
+        + int(sum(abs(r.timestamp_min) for s in scenario.shipments for r in s.telemetry_history))
+    )
+    rng = np.random.default_rng(seed_val)
+    facility_by_id = {f.facility_id: f for f in updated.facilities}
+    assignment_by_id = {a.shipment_id: a for a in plan.assignments}
+
+    substeps = max(1, int(math.ceil(dt_min)))
+    sub_dt = dt_min / substeps
+    noise_scale = 0.06 * math.sqrt(sub_dt)
+
+    for shipment in updated.shipments:
+        assignment = assignment_by_id.get(shipment.shipment_id)
+        is_rescue = bool(
+            assignment
+            and assignment.action == "RESCUE"
+            and assignment.primary_facility_id in facility_by_id
+        )
+        target = (
+            facility_by_id[assignment.primary_facility_id].location  # type: ignore[index]
+            if is_rescue
+            else shipment.destination
+        )
+
+        # Move truck location along corridor toward assigned rescue hub or destination
+        dist_km = haversine_km(shipment.location, target)
+        step_km = (shipment.speed_kmh / 60.0) * (dt_min / 1.22)
+        arrived_at_hub = False
+        if dist_km > 0.2:
+            frac = min(1.0, step_km / dist_km)
+            shipment.location = GeoPoint(
+                lat=round(
+                    shipment.location.lat + (target.lat - shipment.location.lat) * frac,
+                    4,
+                ),
+                lon=round(
+                    shipment.location.lon + (target.lon - shipment.location.lon) * frac,
+                    4,
+                ),
+            )
+            arrived_at_hub = is_rescue and frac >= 1.0
+        elif is_rescue:
+            arrived_at_hub = True
+
+        # Step ground-truth thermal state
+        if shipment.ground_truth is not None:
+            gt = shipment.ground_truth
+            if arrived_at_hub:
+                gt.cooling_health = max(gt.cooling_health, 0.94)
+                gt.degradation_rate_per_min = 0.0
+            for _ in range(substeps):
+                gt.cooling_health = max(
+                    0.0, gt.cooling_health - gt.degradation_rate_per_min * sub_dt
+                )
+                gt.true_temp_c = _thermostat_step_scalar(
+                    temp_c=gt.true_temp_c,
+                    ambient_temp_c=gt.ambient_temp_c,
+                    target_temp_c=shipment.target_temp_c,
+                    cooling_health=gt.cooling_health,
+                    insulation_loss_rate=gt.insulation_loss_rate,
+                    cooling_power_c_per_min=gt.cooling_power_c_per_min,
+                    dt_min=sub_dt,
+                ) + float(rng.normal(0.0, noise_scale))
+            gt.true_temp_c = round(gt.true_temp_c, 2)
+
+        # Shift sensor history backward by dt_min and emit live reading at t=0
+        shifted: list[TelemetryReading] = []
+        for reading in shipment.telemetry_history:
+            new_ts = round(reading.timestamp_min - dt_min, 1)
+            if new_ts >= -45.0:
+                shifted.append(
+                    TelemetryReading(
+                        timestamp_min=new_ts,
+                        observed_temp_c=reading.observed_temp_c,
+                    )
+                )
+
+        if shipment.sensor_status == SensorStatus.DISCONNECTED:
+            new_obs = None
+            shipment.sensor_staleness_min = round(
+                shipment.sensor_staleness_min + dt_min, 1
+            )
+        elif shipment.sensor_status == SensorStatus.NOISY and rng.random() < 0.18:
+            new_obs = None
+        else:
+            true_t = (
+                shipment.ground_truth.true_temp_c
+                if shipment.ground_truth is not None
+                else shipment.target_temp_c
+            )
+            new_obs = round(
+                true_t + float(rng.normal(0.0, shipment.sensor_noise_std_c)), 2
+            )
+
+        shifted.append(TelemetryReading(timestamp_min=0.0, observed_temp_c=new_obs))
+        shipment.telemetry_history = shifted
+        shipment.eta_destination_min = round(
+            max(5.0, shipment.eta_destination_min - dt_min), 1
+        )
 
     return updated

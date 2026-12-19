@@ -1,9 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  DEEPFREEZE - Uncertainty-Aware Cold-Chain Rescue Intelligence System
-  Serverless backend using Amazon API Gateway (HTTP API), AWS Lambda (Python),
-  and Amazon DynamoDB (Single-Table Design).
+  DEEPFREEZE - Uncertainty-Aware Cold-Chain Rescue Intelligence System.
+  Full-stack serverless AWS deployment: API Gateway HTTP API, container-based
+  AWS Lambda (Python 3.12 + SciPy/NumPy), DynamoDB Single-Table storage, and
+  private S3 + CloudFront (OAC) static dashboard hosting.
 
 Globals:
   Function:
@@ -54,9 +55,12 @@ Resources:
       Environment:
         Variables:
           DEEPFREEZE_DYNAMODB_TABLE: !Ref DeepfreezeTable
+          DEEPFREEZE_REPORTS_BUCKET: !Ref ReportsBucket
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref DeepfreezeTable
+        - S3CrudPolicy:
+            BucketName: !Ref ReportsBucket
       Events:
         ApiProxy:
           Type: HttpApi
@@ -64,6 +68,86 @@ Resources:
             ApiId: !Ref DeepfreezeHttpApi
             Path: /{proxy+}
             Method: ANY
+
+  ReportsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  FrontendOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-frontend-oac"
+        Description: Origin Access Control for DEEPFREEZE S3 frontend bucket
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: !Sub "DEEPFREEZE Mission Control SPA (${AWS::StackName})"
+        Enabled: true
+        DefaultRootObject: index.html
+        Origins:
+          - Id: FrontendS3Origin
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt FrontendOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: FrontendS3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          Compress: true
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontServicePrincipalReadOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
 
 Outputs:
   ApiEndpoint:
@@ -75,3 +159,15 @@ Outputs:
   LambdaFunctionArn:
     Description: AWS Lambda function ARN
     Value: !GetAtt DeepfreezeApiFunction.Arn
+  FrontendBucketName:
+    Description: Private S3 bucket hosting compiled React assets
+    Value: !Ref FrontendBucket
+  ReportsBucketName:
+    Description: Private S3 bucket archiving simulation and benchmark reports
+    Value: !Ref ReportsBucket
+  CloudFrontDistributionId:
+    Description: CloudFront distribution ID for cache invalidation
+    Value: !Ref FrontendDistribution
+  FrontendUrl:
+    Description: Public HTTPS URL for DEEPFREEZE dashboard
+    Value: !Sub "https://${FrontendDistribution.DomainName}"
