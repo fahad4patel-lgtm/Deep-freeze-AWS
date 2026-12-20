@@ -19,6 +19,7 @@ import {
   Server,
   ShieldAlert,
   SlidersHorizontal,
+  Snowflake,
   Thermometer,
   Truck,
   Warehouse,
@@ -41,6 +42,7 @@ import { RescueMap } from "./components/RescueMap";
 import { ShipmentsTableView } from "./components/ShipmentsTableView";
 import { ThermalGaugeStrip } from "./components/ThermalGaugeStrip";
 import { TrajectoryChart } from "./components/TrajectoryChart";
+import { WinterCommandView } from "./components/WinterCommandView";
 import { DEFAULT_THEME_ID, THEMES } from "./themes";
 
 function formatCargoName(cargoType) {
@@ -601,6 +603,16 @@ export function App() {
           >
             <LayoutDashboard size={16} />
             <span>Live Dispatch</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "winter"}
+            className="sidebar-link"
+            onClick={() => setActiveTab("winter")}
+          >
+            <Snowflake size={16} />
+            <span>Winter Shield</span>
           </button>
 
           <div className="sidebar-section-label">Operations</div>
@@ -1700,6 +1712,12 @@ export function App() {
               }
             }}
           />
+        </main>
+      ) : null}
+
+      {activeTab === "winter" ? (
+        <main role="tabpanel">
+          <WinterCommandView />
         </main>
       ) : null}
 

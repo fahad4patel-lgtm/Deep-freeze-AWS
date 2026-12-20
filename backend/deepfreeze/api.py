@@ -69,6 +69,23 @@ from deepfreeze.simulator import (
     apply_whatif_adjustment,
     generate_scenario,
 )
+from deepfreeze.winter_catalog import (
+    CommodityProfile,
+    get_default_catalog,
+)
+from deepfreeze.winter_engine import (
+    WINTER_SCENARIO_PRESETS,
+    WinterBenchmarkRow,
+    WinterScenarioPreset,
+    WinterScenarioResponse,
+    run_winter_benchmark,
+    run_winter_scenario,
+)
+
+
+class RunWinterScenarioRequest(BaseModel):
+    preset_id: str = Field("W02-COLD-WAVE-NORTH")
+    seed: int = Field(42, ge=0, le=999_999)
 
 
 class GenerateScenarioRequest(BaseModel):
@@ -618,6 +635,32 @@ def create_app(
         return validate_prediction_calibration(
             seeds=list(range(42, 62)), num_shipments=12, num_simulations=300
         )
+
+    # -----------------------------------------------------------------------
+    # Winter-Only Cargo Protection & Commodity Intelligence Endpoints
+    # -----------------------------------------------------------------------
+    winter_catalog = get_default_catalog()
+
+    @app.get("/winter/commodities", response_model=list[CommodityProfile])
+    def list_winter_commodities() -> list[CommodityProfile]:
+        return list(winter_catalog.values())
+
+    @app.post("/winter/commodities", response_model=CommodityProfile, status_code=201)
+    def add_winter_commodity(profile: CommodityProfile) -> CommodityProfile:
+        winter_catalog[profile.product_id] = profile
+        return profile
+
+    @app.get("/winter/scenarios", response_model=list[WinterScenarioPreset])
+    def list_winter_scenarios() -> list[WinterScenarioPreset]:
+        return WINTER_SCENARIO_PRESETS
+
+    @app.post("/winter/scenarios/run", response_model=WinterScenarioResponse)
+    def execute_winter_scenario(req: RunWinterScenarioRequest) -> WinterScenarioResponse:
+        return run_winter_scenario(req.preset_id, winter_catalog, seed=req.seed)
+
+    @app.post("/winter/benchmarks/run", response_model=list[WinterBenchmarkRow])
+    def execute_winter_benchmark() -> list[WinterBenchmarkRow]:
+        return run_winter_benchmark(winter_catalog)
 
     # -----------------------------------------------------------------------
     # Multi-Organisation Onboarding, Tenant Isolation & Customer Operations

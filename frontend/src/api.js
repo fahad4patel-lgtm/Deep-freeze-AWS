@@ -146,6 +146,22 @@ export const api = {
       headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify({ shipment_id: shipmentId }),
     }),
+
+  // Winter-Only Cargo Protection & Commodity Intelligence
+  listWinterCommodities: () => request("/winter/commodities"),
+  addWinterCommodity: (profile) =>
+    request("/winter/commodities", {
+      method: "POST",
+      body: JSON.stringify(profile),
+    }),
+  listWinterScenarios: () => request("/winter/scenarios"),
+  runWinterScenario: (presetId, seed = 42) =>
+    request("/winter/scenarios/run", {
+      method: "POST",
+      body: JSON.stringify({ preset_id: presetId, seed }),
+    }),
+  runWinterBenchmark: () =>
+    request("/winter/benchmarks/run", { method: "POST" }),
 };
 
 export const API_BASE_URL = API_BASE;
