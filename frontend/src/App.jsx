@@ -43,6 +43,7 @@ import { ShipmentsTableView } from "./components/ShipmentsTableView";
 import { ThermalGaugeStrip } from "./components/ThermalGaugeStrip";
 import { TrajectoryChart } from "./components/TrajectoryChart";
 import { WinterCommandView } from "./components/WinterCommandView";
+import { WinterProductsStrip } from "./components/WinterProductsStrip";
 import { DEFAULT_THEME_ID, THEMES } from "./themes";
 
 function formatCargoName(cargoType) {
@@ -722,7 +723,7 @@ export function App() {
           <span className="card-meta">
             {orgMode && orgSession
               ? `${orgSession.org.company_name} — Isolated Customer Workspace`
-              : "Cold-Chain Rescue Intelligence Platform"}
+              : "Winter Cargo Protection & Rescue Intelligence Platform"}
           </span>
           <span
             className="mono"
@@ -786,6 +787,10 @@ export function App() {
           </button>
         </form>
       </header>
+
+      {activeTab !== "winter" && activeTab !== "onboarding" ? (
+        <WinterProductsStrip onOpenWinter={() => setActiveTab("winter")} />
+      ) : null}
 
       {bundle && !entryDismissed ? (
         <OperatorEntryDeck
