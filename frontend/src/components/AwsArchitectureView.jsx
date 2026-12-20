@@ -39,11 +39,11 @@ export function AwsArchitectureView({
             <div className="arch-node">
               <div className="arch-node-head">
                 <Cloud size={15} color="var(--accent)" />
-                <span>Amazon CloudFront + S3</span>
-                <span className="risk-pill risk-LOW">OAC</span>
+                <span>Amazon S3 + Optional CloudFront</span>
+                <span className="risk-pill risk-LOW">HTTPS</span>
               </div>
               <p className="card-meta" style={{ margin: 0 }}>
-                Serves compiled React dashboard over HTTPS using Origin Access Control with all S3 public access blocked.
+                Serves compiled React SPA over Amazon S3 HTTPS (with CloudFront OAC configurable via `EnableCloudFront=true`).
               </p>
             </div>
 

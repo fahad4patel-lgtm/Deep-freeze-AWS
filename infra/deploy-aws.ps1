@@ -97,11 +97,12 @@ try {
 
     Write-Host ""
     Write-Host "Deployment complete!" -ForegroundColor Green
-    Write-Host "  Dashboard URL : $frontendUrl"
-    Write-Host "  API Endpoint  : $apiEndpoint"
-    Write-Host "  Health Check  : $apiEndpoint/health"
-    Write-Host "  DynamoDB Table: $($outMap['DynamoDBTableName'])"
-    Write-Host "  Reports Bucket: $($outMap['ReportsBucketName'])"
+    Write-Host "  Dashboard HTTPS : $($outMap['FrontendHttpsUrl'])"
+    Write-Host "  Website URL     : $frontendUrl"
+    Write-Host "  API Endpoint    : $apiEndpoint"
+    Write-Host "  Health Check    : $apiEndpoint/health"
+    Write-Host "  DynamoDB Table  : $($outMap['DynamoDBTableName'])"
+    Write-Host "  Reports Bucket  : $($outMap['ReportsBucketName'])"
 }
 finally {
     Pop-Location

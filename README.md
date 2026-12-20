@@ -176,7 +176,7 @@ Serves Nginx + React at `http://localhost:5173` backed by FastAPI at `http://loc
 - **GitHub Actions OIDC (Recommended for browser-only cloud deploy):** Configured in [.github/workflows/ci-cd-aws.yml](.github/workflows/ci-cd-aws.yml) (`aws-actions/configure-aws-credentials@v4`, zero static keys).
 - **Local PowerShell SAM Deploy:** Sign in (`aws login` / `aws configure`) with Docker Desktop running and execute `.\infra\deploy-aws.ps1 -StackName deepfreeze-prod -Region ap-south-1`. (Pass `EnableCloudFront=true` once AWS verifies CloudFront for your account; defaults to `EnableCloudFront=false` serving via S3 Static Website Hosting.)
 - **Verified Live Deployment (`ap-south-1` / Mumbai):**
-  - **Live Dashboard (S3 Static Website):** http://deepfreeze-prod-frontendbucket-bifmr7z45gzd.s3-website.ap-south-1.amazonaws.com
+  - **Live Dashboard (HTTPS):** https://deepfreeze-prod-frontendbucket-bifmr7z45gzd.s3.ap-south-1.amazonaws.com/index.html
   - **Live API Gateway Endpoint:** https://mckawspq7e.execute-api.ap-south-1.amazonaws.com (`/health` confirms `runtime: "aws-lambda"`, `storage_backend: "dynamodb:deepfreeze-prod-state"`)
   - **Live S3 Report Archive:** `deepfreeze-prod-reportsbucket-sqmzlbjisclp` (stores immutable benchmark JSONs like `reports/BMK-58286CC4.json`)
 - **Environment Variables:** `DEEPFREEZE_DYNAMODB_TABLE`, `DEEPFREEZE_DYNAMODB_ENDPOINT` (local Docker only), `DEEPFREEZE_REPORTS_BUCKET` (optional S3 reports archive), `DEEPFREEZE_CORS_ORIGINS`, `VITE_API_BASE_URL`, `AWS_REGION`.
@@ -187,7 +187,7 @@ Serves Nginx + React at `http://localhost:5173` backed by FastAPI at `http://loc
 
 1. Travel time uses geodesic haversine distance scaled by `1.22` circuity rather than live turn-by-turn road routing APIs.
 2. Prediction calibration empirical coverage (`75.0%`) reflects non-stationary mid-trajectory fault onset variance and `5m` discrete forecast resolution (`step=5m`) rather than an exact 80.0% parametric guarantee.
-3. CloudFront (`EnableCloudFront=true` in [infra/template.yaml](infra/template.yaml)) is gated behind an account parameter because unverified new AWS accounts return `403 AccessDenied` on `AWS::CloudFront::Distribution`; the live `ap-south-1` production deployment serves the SPA over HTTP via Amazon S3 Static Website Hosting until AWS CloudFront verification is approved.
+3. CloudFront (`EnableCloudFront=true` in [infra/template.yaml](infra/template.yaml)) is gated behind an account parameter because unverified new AWS accounts return `403 AccessDenied` on `AWS::CloudFront::Distribution`; the live `ap-south-1` deployment serves the SPA cleanly over HTTPS via Amazon S3 (`.../index.html`) until AWS CloudFront verification is approved.
 
 ---
 

@@ -61,7 +61,11 @@ export const api = {
   runBenchmark: (seeds = Array.from({ length: 50 }, (_, i) => 42 + i)) =>
     request("/benchmarks/run", {
       method: "POST",
-      body: JSON.stringify({ seeds, num_shipments: 12, num_simulations: 300 }),
+      body: JSON.stringify({
+        seeds,
+        num_shipments: 12,
+        num_simulations: seeds.length > 50 ? 150 : 300,
+      }),
     }),
   getCalibration: () => request("/validation/calibration"),
 };
