@@ -420,4 +420,24 @@ describe("DEEPFREEZE Dashboard", () => {
     });
     expect(screen.getByRole("button", { name: /Retry Connection/i })).toBeInTheDocument();
   });
+
+  it("provides new-operator mission presets, briefing dialog, and dismissible entry portal", async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/NEW OPERATOR ENTRY/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Sensor Blackout Storm/i }));
+    await waitFor(() => {
+      expect(api.generateScenario).toHaveBeenCalledWith(104, 12);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /System Briefing/i }));
+    expect(screen.getByText(/Predictive Cold-Chain Rescue Console/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Enter Live Console/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Enter Console/i }));
+    expect(screen.queryByText(/NEW OPERATOR ENTRY/i)).not.toBeInTheDocument();
+  });
 });

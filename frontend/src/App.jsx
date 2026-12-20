@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  Compass,
   FastForward,
   History,
   Pause,
@@ -11,7 +12,6 @@ import {
   Server,
   ShieldAlert,
   SlidersHorizontal,
-  Snowflake,
   Thermometer,
   Truck,
   WifiOff,
@@ -21,7 +21,12 @@ import {
 import { api } from "./api";
 import { AwsArchitectureView } from "./components/AwsArchitectureView";
 import { CompareView } from "./components/CompareView";
+import { DeepfreezeLogo } from "./components/DeepfreezeLogo";
 import { HubCapacityView } from "./components/HubCapacityView";
+import {
+  OperatorEntryDeck,
+  OperatorGuideModal,
+} from "./components/OperatorGuideModal";
 import { RescueMap } from "./components/RescueMap";
 import { TrajectoryChart } from "./components/TrajectoryChart";
 import { DEFAULT_THEME_ID, THEMES } from "./themes";
@@ -118,6 +123,15 @@ export function App() {
 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [activeGuideStep, setActiveGuideStep] = useState(1);
+  const [entryDismissed, setEntryDismissed] = useState(() => {
+    try {
+      return window.localStorage.getItem("deepfreeze_entry_dismissed") === "1";
+    } catch {
+      return false;
+    }
+  });
   const busyRef = useRef(false);
   busyRef.current = busy;
 
@@ -441,6 +455,48 @@ export function App() {
     setActiveTab("dispatch");
   };
 
+  const handleDismissEntry = () => {
+    setEntryDismissed(true);
+    try {
+      window.localStorage.setItem("deepfreeze_entry_dismissed", "1");
+    } catch {
+      // Ignore storage failures in private browsing
+    }
+  };
+
+  const handleSelectMissionPreset = (seed) => {
+    setSeedInput(String(seed));
+    setActiveTab("dispatch");
+    loadScenario(seed);
+  };
+
+  const handleRunGuideStep = (stepNum) => {
+    setActiveGuideStep(stepNum);
+    if (stepNum === 1) {
+      setActiveTab("dispatch");
+      setQueueFilter("rescue");
+      if (sortedShipments.length > 0) {
+        setSelectedShipmentId(sortedShipments[0].shipment_id);
+      }
+      setNotice({
+        type: "info",
+        text: "Step 1: Inspect the highest-risk truck's P10-P90 spoilage cone and signal telemetry on the right.",
+      });
+    } else if (stepNum === 2) {
+      setActiveTab("dispatch");
+      setNotice({
+        type: "info",
+        text: "Step 2: Try 'Dispatch & Commit Rescue' on the right panel, then click 'Sensor Drop' or 'Hub Outage' to watch adaptive replanning.",
+      });
+    } else if (stepNum === 3) {
+      setActiveTab("compare");
+      setNotice({
+        type: "info",
+        text: "Step 3: Review 50-scenario ground-truth benchmarks here, then open 'AWS Architecture' to inspect live Lambda & DynamoDB telemetry.",
+      });
+    }
+  };
+
   const isCommitted = selectedAssignment?.state === "COMMITTED";
   const isCompleted = selectedAssignment?.state === "COMPLETED";
   const isRescueRecommended = selectedAssignment?.action === "RESCUE";
@@ -451,14 +507,17 @@ export function App() {
 
   return (
     <div className="app-layout">
-      <header className="topbar">
+      <header className="topbar hud-corners">
         <div className="brand">
           <div className="brand-mark">
-            <Snowflake size={18} color="var(--accent)" />
+            <DeepfreezeLogo size={26} />
           </div>
           <div>
-            <h1 className="brand-title">DEEPFREEZE</h1>
-            <p className="brand-sub">Cold-Chain Rescue Operations</p>
+            <div className="brand-row">
+              <h1 className="brand-title">DEEPFREEZE</h1>
+              <span className="brand-telemetry-tag mono">AI COMMAND</span>
+            </div>
+            <p className="brand-sub">Predictive Cold-Chain Rescue Operations</p>
           </div>
         </div>
 
@@ -537,8 +596,36 @@ export function App() {
             {autoPlaying ? <Pause size={14} /> : <Play size={14} />}
             {autoPlaying ? "Live" : "Auto"}
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setGuideOpen(true)}
+            title="Open new operator mission briefing"
+          >
+            <Compass size={14} />
+            Guide
+          </button>
         </form>
       </header>
+
+      {bundle && !entryDismissed ? (
+        <OperatorEntryDeck
+          activeSeed={bundle.scenario.seed}
+          busy={busy}
+          activeStep={activeGuideStep}
+          onSelectPreset={handleSelectMissionPreset}
+          onRunStepAction={handleRunGuideStep}
+          onOpenBriefing={() => setGuideOpen(true)}
+          onDismiss={handleDismissEntry}
+        />
+      ) : null}
+
+      <OperatorGuideModal
+        open={guideOpen}
+        activeSeed={bundle?.scenario?.seed ?? (Number.parseInt(seedInput, 10) || 42)}
+        onClose={() => setGuideOpen(false)}
+        onSelectPreset={handleSelectMissionPreset}
+      />
 
       {notice ? (
         <div

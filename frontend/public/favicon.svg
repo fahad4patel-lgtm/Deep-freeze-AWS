@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0B111C" />
+  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#6EA8FE" stroke-opacity="0.32" stroke-width="1.5" />
+  <!-- Outer hexagonal thermal containment frame -->
+  <path
+    d="M32 7L53 19.2V44.8L32 57L11 44.8V19.2L32 7Z"
+    fill="#121C2E"
+    stroke="#6EA8FE"
+    stroke-width="2.6"
+    stroke-linejoin="round"
+  />
+  <!-- Inner cryo containment facet -->
+  <path
+    d="M32 14L46.5 22.4V41.6L32 50L17.5 41.6V22.4L32 14Z"
+    stroke="#8CBCFF"
+    stroke-opacity="0.35"
+    stroke-width="1.4"
+    stroke-linejoin="round"
+  />
+  <!-- Vertical thermal axis ticks -->
+  <path d="M32 10.5V19M32 45V53.5" stroke="#E8F1FF" stroke-width="2.2" stroke-linecap="round" />
+  <!-- Real-time thermal trajectory pulse -->
+  <path
+    d="M14 34H22.5L26.8 22L33.8 41.5L38.2 30H50"
+    stroke="#E8F1FF"
+    stroke-width="3"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Cryo apex telemetry node -->
+  <circle cx="26.8" cy="22" r="3" fill="#6EA8FE" stroke="#0B111C" stroke-width="1.2" />
+  <circle cx="50" cy="30" r="2.8" fill="#38C982" />
+</svg>
