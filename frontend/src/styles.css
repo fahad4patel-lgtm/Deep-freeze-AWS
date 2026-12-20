@@ -1572,3 +1572,449 @@ dialog.brief-dialog::backdrop {
     transform: none;
   }
 }
+
+/* Multi-Organisation Sidebar Shell & Onboarding Wizard (inspired by Frigidus / Meridian / item references) */
+.app-shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.app-shell > .app-layout {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+}
+
+.sidebar-rail {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  padding: 18px 14px;
+  background: rgba(13, 17, 25, 0.96);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-sub);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.sidebar-link:hover {
+  color: var(--text-main);
+  background: var(--surface-subtle);
+}
+
+.sidebar-link[aria-selected="true"] {
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.sidebar-divider {
+  height: 1px;
+  margin: 8px 4px;
+  background: var(--border);
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.workspace-chip {
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.topbar-context {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 980px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+  }
+  .sidebar-rail {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .sidebar-link {
+    width: auto;
+  }
+  .sidebar-footer {
+    margin-top: 8px;
+  }
+}
+
+/* Onboarding Welcome & 5-Step Wizard */
+.onb-shell {
+  padding: 28px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(20, 26, 38, 0.96), var(--bg-surface));
+  border: 1px solid var(--accent-border);
+}
+
+.onb-welcome-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: center;
+}
+
+.onb-welcome-left {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.onb-hero {
+  margin: 0;
+  font-size: clamp(24px, 2.6vw, 32px);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.onb-lead {
+  margin: 0;
+  color: var(--text-sub);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.onb-welcome-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.onb-demo-box {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.onb-steps-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.onb-step-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+}
+
+.onb-step-card.done {
+  border-color: var(--accent-border);
+  background: rgba(110, 168, 254, 0.08);
+}
+
+.onb-step-card strong {
+  display: block;
+  font-size: 13.5px;
+  margin-bottom: 3px;
+}
+
+.onb-step-card small {
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.onb-wizard {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 540px;
+  border-radius: 14px;
+  border: 1px solid var(--accent-border);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.onb-stepper-rail {
+  padding: 20px 16px;
+  background: var(--bg-inset);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.onb-progress-track {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.onb-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 240ms ease;
+}
+
+.onb-stepper-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.onb-step-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-sub);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.onb-step-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.onb-step-item.active {
+  color: var(--text-main);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.onb-step-item.done {
+  color: var(--green-fg);
+}
+
+.onb-step-circle {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.onb-step-item.active .onb-step-circle {
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.onb-step-item strong {
+  display: block;
+  font-size: 12.5px;
+}
+
+.onb-step-item small {
+  display: block;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.onb-wizard-body {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.onb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.onb-step-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.onb-form-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.onb-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.onb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.onb-field input,
+.onb-field select,
+.onb-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-inset);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.onb-field input:focus,
+.onb-field select:focus,
+.onb-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.onb-subcard {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+}
+
+.onb-tile-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.onb-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  color: var(--text-sub);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.onb-tile.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.filter-tab.active-chip {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.onb-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  color: var(--text-sub);
+  font-size: 13px;
+}
+
+.onb-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.onb-map-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.onb-code {
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #0b0e14;
+  border: 1px solid var(--border);
+  color: #cfe0ff;
+  font-size: 11.5px;
+  overflow-x: auto;
+}
+
+.onb-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 960px) {
+  .onb-welcome-grid,
+  .onb-wizard,
+  .onb-form-grid,
+  .onb-mini-grid,
+  .onb-map-grid,
+  .onb-tile-row {
+    grid-template-columns: 1fr;
+  }
+}

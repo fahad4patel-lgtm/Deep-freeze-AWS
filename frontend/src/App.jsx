@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Building2,
   CheckCircle2,
   ChevronDown,
   Clock,
   Compass,
   FastForward,
   History,
+  LayoutDashboard,
   Pause,
   Play,
   RefreshCw,
+  Scale,
   Server,
   ShieldAlert,
   SlidersHorizontal,
   Thermometer,
   Truck,
+  Warehouse,
   WifiOff,
   X,
   ZapOff,
@@ -27,6 +31,7 @@ import {
   OperatorEntryDeck,
   OperatorGuideModal,
 } from "./components/OperatorGuideModal";
+import { OrgOnboardingView } from "./components/OrgOnboardingView";
 import { RescueMap } from "./components/RescueMap";
 import { TrajectoryChart } from "./components/TrajectoryChart";
 import { DEFAULT_THEME_ID, THEMES } from "./themes";
@@ -125,6 +130,8 @@ export function App() {
   const [notice, setNotice] = useState(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [activeGuideStep, setActiveGuideStep] = useState(1);
+  const [orgSession, setOrgSession] = useState(null);
+  const [orgMode, setOrgMode] = useState(false);
   const [entryDismissed, setEntryDismissed] = useState(() => {
     try {
       return window.localStorage.getItem("deepfreeze_entry_dismissed") === "1";
@@ -406,10 +413,26 @@ export function App() {
     setBusy(true);
     setNotice(null);
     try {
-      const updated = await api.commitRescue(
-        bundle.scenario.scenario_id,
-        selectedShipment.shipment_id
-      );
+      let updated;
+      if (orgMode && orgSession) {
+        const ws = await api.commitOrgRescue(
+          orgSession.org.org_id,
+          orgSession.token,
+          selectedShipment.shipment_id
+        );
+        updated = {
+          scenario: ws.scenario,
+          assessments: ws.assessments,
+          plan: ws.plan,
+          decision_history: bundle.decision_history || [],
+          replay_frames: bundle.replay_frames || [],
+        };
+      } else {
+        updated = await api.commitRescue(
+          bundle.scenario.scenario_id,
+          selectedShipment.shipment_id
+        );
+      }
       setBundle(updated);
       const hubName = shortHubName(
         facilitiesById,
@@ -448,6 +471,34 @@ export function App() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleOrgActivated = (workspace) => {
+    setOrgMode(true);
+    setBundle({
+      scenario: workspace.scenario,
+      assessments: workspace.assessments,
+      plan: workspace.plan,
+      decision_history: [],
+      replay_frames: [],
+      updated_at_iso: workspace.updated_at_iso,
+    });
+    const sorted = [...workspace.assessments].sort(
+      (a, b) => b.breach_probability - a.breach_probability
+    );
+    setSelectedShipmentId(sorted[0]?.shipment_id || workspace.scenario.shipments[0]?.shipment_id || null);
+    setActiveTab("dispatch");
+    setEntryDismissed(true);
+    setNotice({
+      type: "info",
+      text: `Live operations activated for ${workspace.organisation.company_name} (${workspace.activation.shipments_evaluated} shipments, ${workspace.activation.operational_facilities} operational hubs).`,
+    });
+  };
+
+  const handleExploreDemo = () => {
+    setOrgMode(false);
+    setActiveTab("dispatch");
+    loadScenario(42);
   };
 
   const handleSelectShipmentFromHub = (shipmentId) => {
@@ -506,56 +557,112 @@ export function App() {
     null;
 
   return (
-    <div className="app-layout">
-      <header className="topbar hud-corners">
-        <div className="brand">
+    <div className="app-shell">
+      <aside className="sidebar-rail" aria-label="Primary navigation">
+        <div className="brand" style={{ marginBottom: "18px" }}>
           <div className="brand-mark">
             <DeepfreezeLogo size={26} />
           </div>
           <div>
             <h1 className="brand-title">DEEPFREEZE</h1>
-            <p className="brand-sub">Predictive Cold-Chain Rescue Operations</p>
+            <p className="brand-sub">Cold-Chain Ops</p>
           </div>
         </div>
 
-        <nav className="nav-pills" role="tablist" aria-label="Workspace views">
+        <nav className="sidebar-nav" role="tablist" aria-label="Workspace views">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === "dispatch"}
-            className="nav-pill"
+            className="sidebar-link"
             onClick={() => setActiveTab("dispatch")}
           >
-            Live Dispatch
+            <LayoutDashboard size={16} />
+            <span>Live Dispatch</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === "hubs"}
-            className="nav-pill"
+            className="sidebar-link"
             onClick={() => setActiveTab("hubs")}
           >
-            Hub Capacity
+            <Warehouse size={16} />
+            <span>Hub Capacity</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === "compare"}
-            className="nav-pill"
+            className="sidebar-link"
             onClick={() => setActiveTab("compare")}
           >
-            Compare &amp; Validation
+            <Scale size={16} />
+            <span>Compare &amp; Validation</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === "aws"}
-            className="nav-pill"
+            className="sidebar-link"
             onClick={() => setActiveTab("aws")}
           >
-            AWS Architecture
+            <Server size={16} />
+            <span>AWS Architecture</span>
+          </button>
+          <div className="sidebar-divider" />
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "onboarding"}
+            className="sidebar-link"
+            onClick={() => setActiveTab("onboarding")}
+          >
+            <Building2 size={16} />
+            <span>Org Onboarding</span>
           </button>
         </nav>
+
+        <div className="sidebar-footer">
+          <div className="workspace-chip">
+            <span className="entry-badge mono">
+              {orgMode && orgSession ? "CUSTOMER ORG" : "DEMO ENV"}
+            </span>
+            <strong style={{ fontSize: "12.5px" }}>
+              {orgMode && orgSession
+                ? orgSession.org.company_name
+                : `Seed ${displayScenario?.seed ?? 42} Simulation`}
+            </strong>
+            <small className="card-meta">
+              {orgMode && orgSession
+                ? orgSession.org.org_id
+                : "demo@deepfreeze.ops / demo123"}
+            </small>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ width: "100%", fontSize: "12px" }}
+            onClick={() => setActiveTab("onboarding")}
+          >
+            <Building2 size={14} />
+            {orgSession ? "Manage Org" : "Set Up Organisation"}
+          </button>
+        </div>
+      </aside>
+
+      <div className="app-layout">
+      <header className="topbar hud-corners">
+        <div className="topbar-context">
+          <span className="entry-badge mono">
+            {orgMode && orgSession ? orgSession.org.org_id : "DEMO MODE · SEED 42"}
+          </span>
+          <span className="card-meta">
+            {orgMode && orgSession
+              ? `${orgSession.org.company_name} — Isolated Customer Workspace`
+              : "Predictive Cold-Chain Rescue Operations"}
+          </span>
+        </div>
 
         <form className="top-controls" onSubmit={handleSeedSubmit}>
           <label className="seed-box">
@@ -1489,6 +1596,19 @@ export function App() {
           />
         </main>
       ) : null}
+
+      {activeTab === "onboarding" ? (
+        <main role="tabpanel">
+          <OrgOnboardingView
+            session={orgSession}
+            onSessionChange={setOrgSession}
+            onExploreDemo={handleExploreDemo}
+            onActivated={handleOrgActivated}
+            onNotice={setNotice}
+          />
+        </main>
+      ) : null}
+      </div>
     </div>
   );
 }
