@@ -117,7 +117,7 @@ export function CsvImportWizard({ session, onOpenOnboarding, onImported }) {
 
           {step === 1 ? (
             <div className="lw-dropzone">
-              <FileSpreadsheet size={34} color="#0D9488" />
+              <FileSpreadsheet size={34} color="#2563eb" />
               <h3>Select a CSV file to import</h3>
               <p className="lw-cell-sub">
                 Blank temperature cells are preserved strictly as missing sensor readings—never fabricated.
@@ -233,7 +233,7 @@ export function CsvImportWizard({ session, onOpenOnboarding, onImported }) {
 
           {step === 5 && report ? (
             <div style={{ display: "flex", flexDirection: "column", gap: "12px", alignItems: "flex-start" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#059669" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#2563eb" }}>
                 <CheckCircle2 size={22} />
                 <h3 style={{ margin: 0 }}>Import Complete</h3>
               </div>

@@ -4,64 +4,68 @@
   box-sizing: border-box;
 }
 
-/* Frigidus Global — Deep Obsidian Navy, Emerald Mint & Arctic Cyan */
+/* Carbon Black + Electric Blue + Baby Pink */
 :root,
 :root[data-theme="carbon"] {
   color-scheme: dark;
-  --bg-page: #050d17;
-  --bg-surface: #0a1726;
-  --bg-elevated: #0f2136;
-  --bg-hover: #142b44;
-  --bg-inset: #07121f;
-  --surface-subtle: rgba(0, 210, 255, 0.04);
-  --surface-offline: rgba(255, 92, 114, 0.12);
+  --bg-page: #090a0d;
+  --bg-surface: #111318;
+  --bg-elevated: #181b22;
+  --bg-hover: #1e222b;
+  --bg-inset: #0c0e12;
+  --surface-subtle: rgba(91, 164, 255, 0.04);
+  --surface-offline: rgba(240, 93, 110, 0.12);
 
-  --border: rgba(31, 227, 163, 0.16);
-  --border-strong: rgba(0, 210, 255, 0.30);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(91, 164, 255, 0.28);
 
-  --text-main: #eefcf9;
-  --text-sub: #95b5c9;
-  --text-dim: #6688a1;
+  --text-main: #f4f6fa;
+  --text-sub: #a0a8b8;
+  --text-dim: #737c8f;
 
-  --accent: #1fe3a3;
-  --accent-hover: #4bf2bc;
-  --accent-text: #032118;
-  --accent-fg: #50f2be;
-  --accent-soft: rgba(31, 227, 163, 0.12);
-  --accent-border: rgba(31, 227, 163, 0.40);
+  --accent: #5ba4ff;
+  --accent-hover: #7bb7ff;
+  --accent-text: #061426;
+  --accent-fg: #8fc4ff;
+  --accent-soft: rgba(91, 164, 255, 0.13);
+  --accent-border: rgba(91, 164, 255, 0.36);
 
-  --cyan: #00d2ff;
-  --red: #ff5c72;
-  --red-fg: #ff99a7;
-  --red-soft: rgba(255, 92, 114, 0.15);
-  --red-border: rgba(255, 92, 114, 0.42);
-  --amber: #f5b841;
-  --amber-fg: #ffd070;
-  --amber-soft: rgba(245, 184, 65, 0.15);
-  --green: #1fe3a3;
-  --green-fg: #66f7c8;
-  --green-soft: rgba(31, 227, 163, 0.14);
-  --green-text: #032118;
+  --accent-pink: #f7b5d0;
+  --pink-soft: rgba(247, 181, 208, 0.14);
+  --pink-border: rgba(247, 181, 208, 0.40);
 
-  --notice-bg: rgba(0, 210, 255, 0.10);
-  --notice-border: rgba(0, 210, 255, 0.32);
-  --notice-fg: #d6f7ff;
-  --notice-error-bg: rgba(255, 92, 114, 0.15);
-  --notice-error-border: rgba(255, 92, 114, 0.42);
+  --cyan: #f7b5d0;
+  --red: #f05d6e;
+  --red-fg: #ff98a5;
+  --red-soft: rgba(240, 93, 110, 0.15);
+  --red-border: rgba(240, 93, 110, 0.40);
+  --amber: #f4b942;
+  --amber-fg: #ffd275;
+  --amber-soft: rgba(244, 185, 66, 0.15);
+  --green: #6ec1ff;
+  --green-fg: #9cd4ff;
+  --green-soft: rgba(110, 193, 255, 0.14);
+  --green-text: #061426;
+
+  --notice-bg: rgba(91, 164, 255, 0.11);
+  --notice-border: rgba(91, 164, 255, 0.32);
+  --notice-fg: #dcecff;
+  --notice-error-bg: rgba(240, 93, 110, 0.15);
+  --notice-error-border: rgba(240, 93, 110, 0.40);
   --notice-error-fg: #ffd0d7;
 
-  --bay-empty: rgba(0, 210, 255, 0.10);
-  --bay-occupied: #2f4f6b;
+  --bay-empty: rgba(255, 255, 255, 0.08);
+  --bay-occupied: #3d4454;
 
-  --map-bg: #071320;
-  --map-grid: rgba(0, 210, 255, 0.06);
-  --map-ring: rgba(31, 227, 163, 0.10);
-  --map-node-bg: #0b1c2e;
-  --map-label-bg: rgba(7, 19, 32, 0.94);
-  --map-offline-bg: #2a1019;
-  --chart-bg: #071320;
-  --chart-hist: #00d2ff;
-  --scrollbar-thumb: rgba(31, 227, 163, 0.25);
+  --map-bg: #0b0d12;
+  --map-grid: rgba(91, 164, 255, 0.055);
+  --map-ring: rgba(247, 181, 208, 0.09);
+  --map-node-bg: #13161e;
+  --map-label-bg: rgba(11, 13, 18, 0.94);
+  --map-offline-bg: #291318;
+  --chart-bg: #0b0d12;
+  --chart-hist: #8fc4ff;
+  --scrollbar-thumb: rgba(247, 181, 208, 0.24);
 }
 
 html {
@@ -73,11 +77,11 @@ body {
   min-height: 100vh;
   background-color: var(--bg-page);
   background-image:
-    radial-gradient(ellipse 75% 45% at 15% -5%, rgba(31, 227, 163, 0.13), transparent 65%),
-    radial-gradient(ellipse 65% 45% at 85% 0%, rgba(0, 210, 255, 0.12), transparent 68%),
-    linear-gradient(to right, rgba(0, 210, 255, 0.032) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 210, 255, 0.032) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 34px 34px, 34px 34px;
+    radial-gradient(ellipse 70% 42% at 15% -6%, rgba(91, 164, 255, 0.11), transparent 65%),
+    radial-gradient(ellipse 60% 38% at 88% 0%, rgba(247, 181, 208, 0.09), transparent 65%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
   font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   line-height: 1.45;
   color: var(--text-main);
@@ -123,9 +127,9 @@ body {
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: linear-gradient(155deg, rgba(31, 227, 163, 0.20), rgba(0, 210, 255, 0.10) 55%, rgba(7, 19, 32, 0.96));
-  border: 1px solid rgba(31, 227, 163, 0.50);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 16px rgba(31, 227, 163, 0.18);
+  background: linear-gradient(155deg, rgba(91, 164, 255, 0.20), rgba(247, 181, 208, 0.14) 55%, rgba(12, 14, 18, 0.96));
+  border: 1px solid rgba(91, 164, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 0 16px rgba(247, 181, 208, 0.12);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -1592,9 +1596,9 @@ dialog.brief-dialog::backdrop {
   top: 0;
   height: 100vh;
   padding: 18px 14px;
-  background: linear-gradient(180deg, rgba(8, 22, 36, 0.98), rgba(6, 15, 26, 0.98));
-  border-right: 1px solid rgba(31, 227, 163, 0.24);
-  box-shadow: 6px 0 32px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, rgba(14, 16, 22, 0.98), rgba(9, 10, 14, 0.99));
+  border-right: 1px solid rgba(91, 164, 255, 0.18);
+  box-shadow: 6px 0 32px rgba(0, 0, 0, 0.45);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1630,10 +1634,10 @@ dialog.brief-dialog::backdrop {
 }
 
 .sidebar-link[aria-selected="true"] {
-  color: var(--accent-fg);
-  background: linear-gradient(90deg, rgba(31, 227, 163, 0.20), rgba(0, 210, 255, 0.08));
-  border-color: rgba(31, 227, 163, 0.45);
-  box-shadow: inset 3px 0 0 #1fe3a3, 0 0 18px rgba(31, 227, 163, 0.14);
+  color: #f4f6fa;
+  background: linear-gradient(90deg, rgba(91, 164, 255, 0.20), rgba(247, 181, 208, 0.10));
+  border-color: rgba(91, 164, 255, 0.44);
+  box-shadow: inset 3px 0 0 #f7b5d0, 0 0 16px rgba(91, 164, 255, 0.12);
 }
 
 .sidebar-divider {
@@ -2050,12 +2054,12 @@ dialog.brief-dialog::backdrop {
 }
 
 .radial-gauge-card:hover {
-  border-color: rgba(43, 227, 168, 0.45);
+  border-color: rgba(247, 181, 208, 0.45);
 }
 
 .radial-gauge-card.selected {
-  border-color: #2be3a8;
-  box-shadow: 0 0 0 1px rgba(43, 227, 168, 0.25), 0 8px 24px rgba(0, 0, 0, 0.28);
+  border-color: #f7b5d0;
+  box-shadow: 0 0 0 1px rgba(247, 181, 208, 0.25), 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
 .radial-svg {
@@ -2232,22 +2236,22 @@ dialog.brief-dialog::backdrop {
   --text-main: #0f172a;
   --text-sub: #475569;
   --text-dim: #64748b;
-  --accent: #0f9f78;
-  --accent-hover: #0d8a68;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
   --accent-text: #ffffff;
-  --accent-fg: #0b7a5d;
-  --accent-soft: rgba(15, 159, 120, 0.10);
-  --accent-border: rgba(15, 159, 120, 0.32);
-  --red: #e5484d;
-  --red-fg: #c92a2a;
-  --red-soft: rgba(229, 72, 77, 0.10);
-  --red-border: rgba(229, 72, 77, 0.32);
+  --accent-fg: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.10);
+  --accent-border: rgba(37, 99, 235, 0.30);
+  --red: #e11d48;
+  --red-fg: #be123c;
+  --red-soft: rgba(225, 29, 72, 0.10);
+  --red-border: rgba(225, 29, 72, 0.30);
   --amber: #d97706;
   --amber-fg: #b45309;
   --amber-soft: rgba(217, 119, 6, 0.12);
-  --green: #059669;
-  --green-fg: #047857;
-  --green-soft: rgba(5, 150, 105, 0.10);
+  --green: #2563eb;
+  --green-fg: #1d4ed8;
+  --green-soft: rgba(37, 99, 235, 0.10);
   --bay-empty: #e2e8f0;
   --bay-occupied: #94a3b8;
 
@@ -2332,7 +2336,7 @@ dialog.brief-dialog::backdrop {
 }
 
 .lw-tab.active {
-  background: #0f9f78;
+  background: #2563eb;
   color: #ffffff;
 }
 
@@ -2397,12 +2401,12 @@ dialog.brief-dialog::backdrop {
 
 .lw-btn-primary {
   border: 0;
-  background: #0f9f78;
+  background: #2563eb;
   color: #ffffff;
 }
 
 .lw-btn-primary:hover:not(:disabled) {
-  background: #0d8a68;
+  background: #1d4ed8;
 }
 
 .lw-btn-secondary {
@@ -2505,8 +2509,8 @@ dialog.brief-dialog::backdrop {
 }
 
 .lw-LOW {
-  background: #d1fae5;
-  color: #047857;
+  background: #dbeafe;
+  color: #1d4ed8;
 }
 
 .lw-status-pill {
@@ -2637,13 +2641,13 @@ dialog.brief-dialog::backdrop {
 }
 
 .lw-step.active {
-  background: rgba(15, 159, 120, 0.10);
-  border-color: rgba(15, 159, 120, 0.35);
-  color: #0b7a5d;
+  background: rgba(37, 99, 235, 0.10);
+  border-color: rgba(37, 99, 235, 0.35);
+  color: #1d4ed8;
 }
 
 .lw-step.done {
-  color: #059669;
+  color: #be185d;
 }
 
 .lw-step-pct {

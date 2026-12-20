@@ -72,7 +72,7 @@ export function ThermalGaugeStrip({
               ? "var(--red)"
               : tier === "HIGH" || tier === "MODERATE"
               ? "var(--amber)"
-              : "#2be3a8";
+              : "#f7b5d0";
           const statusLabel =
             tier === "CRITICAL"
               ? "Critical"
@@ -157,7 +157,7 @@ export function ThermalGaugeStrip({
         <div className="spark-card">
           <div className="spark-head">
             <span>ACTIVE SHIPMENTS</span>
-            <TrendingUp size={14} color="#2be3a8" />
+            <TrendingUp size={14} color="#f7b5d0" />
           </div>
           <div className="spark-value">
             <strong className="mono">{shipments.length}</strong>
@@ -173,23 +173,23 @@ export function ThermalGaugeStrip({
         <div className="spark-card">
           <div className="spark-head">
             <span>FLEET PROTECTION</span>
-            <CheckCircle2 size={14} color="#2be3a8" />
+            <CheckCircle2 size={14} color="#5ba4ff" />
           </div>
           <div className="spark-value">
-            <strong className="mono" style={{ color: "#2be3a8" }}>
+            <strong className="mono" style={{ color: "#8fc4ff" }}>
               {protectionPct}%
             </strong>
             <span className="card-meta">Safe or routed</span>
           </div>
           <svg viewBox="0 0 180 38" className="spark-svg" aria-hidden="true">
-            <path d={confPath} fill="none" stroke="#2be3a8" strokeWidth="2.2" strokeLinecap="round" />
+            <path d={confPath} fill="none" stroke="#f7b5d0" strokeWidth="2.2" strokeLinecap="round" />
           </svg>
         </div>
 
         <div className="spark-card alerts-card">
           <div className="spark-head">
             <span>RECENT ALERTS</span>
-            <span className="mono" style={{ fontSize: "11px", color: activeAlerts.length ? "var(--red-fg)" : "#2be3a8" }}>
+            <span className="mono" style={{ fontSize: "11px", color: activeAlerts.length ? "var(--red-fg)" : "#8fc4ff" }}>
               {activeAlerts.length} Active
             </span>
           </div>

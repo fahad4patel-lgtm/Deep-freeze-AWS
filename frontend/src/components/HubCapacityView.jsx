@@ -79,7 +79,7 @@ export function HubCapacityView({
           </div>
         </div>
         <div className="meridian-kpi">
-          <Activity size={18} color="#2be3a8" />
+          <Activity size={18} color="#2563eb" />
           <div>
             <small>Overall Utilization</small>
             <strong className="mono">{Math.min(100, utilizationPct)}%</strong>
@@ -93,7 +93,7 @@ export function HubCapacityView({
           </div>
         </div>
         <div className="meridian-kpi">
-          <AlertTriangle size={18} color={offlineCount ? "var(--red-fg)" : "#2be3a8"} />
+          <AlertTriangle size={18} color={offlineCount ? "var(--red-fg)" : "#2563eb"} />
           <div>
             <small>Offline Alerts</small>
             <strong className="mono">{offlineCount}</strong>
@@ -136,7 +136,7 @@ export function HubCapacityView({
             ? "var(--red)"
             : usedPct >= 70
             ? "var(--amber)"
-            : "#2be3a8";
+            : "#2563eb";
 
           return (
             <section

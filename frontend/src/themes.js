@@ -1,15 +1,15 @@
 export const THEMES = {
   carbon: {
     id: "carbon",
-    name: "Frigidus Emerald & Cyan",
+    name: "Carbon, Blue & Baby Pink",
     mode: "dark",
-    accent: "#1FE3A3",
-    accentBright: "#00D2FF",
-    red: "#FF5C72",
-    redSoft: "#FF92A1",
-    amber: "#F5B841",
-    green: "#1FE3A3",
-    beacon: "#E8FFF7",
+    accent: "#5BA4FF",
+    accentBright: "#F7B5D0",
+    red: "#F05D6E",
+    redSoft: "#FF98A5",
+    amber: "#F4B942",
+    green: "#6EC1FF",
+    beacon: "#F7B5D0",
   },
 };
 
