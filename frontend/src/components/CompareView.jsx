@@ -147,7 +147,7 @@ export function CompareView({ comparison, benchmarkReport, busy, onRunBenchmark 
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+    <div className="light-workspace" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
       <div className="summary-cards">
         <div className="summary-card">
           <span

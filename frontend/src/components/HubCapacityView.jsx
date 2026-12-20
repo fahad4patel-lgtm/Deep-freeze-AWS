@@ -68,7 +68,7 @@ export function HubCapacityView({
   });
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+    <div className="light-workspace" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
       {/* Meridian-inspired summary KPI strip */}
       <div className="meridian-kpi-row">
         <div className="meridian-kpi">

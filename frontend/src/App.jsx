@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bell,
   Building2,
   CheckCircle2,
   ChevronDown,
   Clock,
   Compass,
   FastForward,
+  FileSpreadsheet,
   History,
   LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   RefreshCw,
@@ -25,6 +29,7 @@ import {
 import { api } from "./api";
 import { AwsArchitectureView } from "./components/AwsArchitectureView";
 import { CompareView } from "./components/CompareView";
+import { CsvImportWizard } from "./components/CsvImportWizard";
 import { DeepfreezeLogo } from "./components/DeepfreezeLogo";
 import { HubCapacityView } from "./components/HubCapacityView";
 import {
@@ -33,6 +38,7 @@ import {
 } from "./components/OperatorGuideModal";
 import { OrgOnboardingView } from "./components/OrgOnboardingView";
 import { RescueMap } from "./components/RescueMap";
+import { ShipmentsTableView } from "./components/ShipmentsTableView";
 import { ThermalGaugeStrip } from "./components/ThermalGaugeStrip";
 import { TrajectoryChart } from "./components/TrajectoryChart";
 import { DEFAULT_THEME_ID, THEMES } from "./themes";
@@ -133,6 +139,7 @@ export function App() {
   const [activeGuideStep, setActiveGuideStep] = useState(1);
   const [orgSession, setOrgSession] = useState(null);
   const [orgMode, setOrgMode] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [entryDismissed, setEntryDismissed] = useState(() => {
     try {
       return window.localStorage.getItem("deepfreeze_entry_dismissed") === "1";
@@ -558,19 +565,33 @@ export function App() {
     null;
 
   return (
-    <div className="app-shell">
+    <div className={sidebarCollapsed ? "app-shell sidebar-collapsed" : "app-shell"}>
       <aside className="sidebar-rail" aria-label="Primary navigation">
-        <div className="brand" style={{ marginBottom: "18px" }}>
-          <div className="brand-mark">
-            <DeepfreezeLogo size={26} />
+        <div
+          className="brand"
+          style={{ marginBottom: "14px", justifyContent: "space-between", width: "100%" }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <div className="brand-mark">
+              <DeepfreezeLogo size={26} />
+            </div>
+            <div className="brand-copy">
+              <h1 className="brand-title">DEEPFREEZE</h1>
+              <p className="brand-sub">Cold-Chain Ops</p>
+            </div>
           </div>
-          <div>
-            <h1 className="brand-title">DEEPFREEZE</h1>
-            <p className="brand-sub">Cold-Chain Ops</p>
-          </div>
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
+          </button>
         </div>
 
         <nav className="sidebar-nav" role="tablist" aria-label="Workspace views">
+          <div className="sidebar-section-label">Overview</div>
           <button
             type="button"
             role="tab"
@@ -580,6 +601,18 @@ export function App() {
           >
             <LayoutDashboard size={16} />
             <span>Live Dispatch</span>
+          </button>
+
+          <div className="sidebar-section-label">Operations</div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "shipments"}
+            className="sidebar-link"
+            onClick={() => setActiveTab("shipments")}
+          >
+            <Truck size={16} />
+            <span>Shipments</span>
           </button>
           <button
             type="button"
@@ -594,6 +627,18 @@ export function App() {
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === "import"}
+            className="sidebar-link"
+            onClick={() => setActiveTab("import")}
+          >
+            <FileSpreadsheet size={16} />
+            <span>CSV Import</span>
+          </button>
+
+          <div className="sidebar-section-label">Intelligence</div>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === "compare"}
             className="sidebar-link"
             onClick={() => setActiveTab("compare")}
@@ -601,17 +646,8 @@ export function App() {
             <Scale size={16} />
             <span>Compare &amp; Validation</span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "aws"}
-            className="sidebar-link"
-            onClick={() => setActiveTab("aws")}
-          >
-            <Server size={16} />
-            <span>AWS Architecture</span>
-          </button>
-          <div className="sidebar-divider" />
+
+          <div className="sidebar-section-label">Management</div>
           <button
             type="button"
             role="tab"
@@ -622,12 +658,24 @@ export function App() {
             <Building2 size={16} />
             <span>Org Onboarding</span>
           </button>
+
+          <div className="sidebar-section-label">System</div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "aws"}
+            className="sidebar-link"
+            onClick={() => setActiveTab("aws")}
+          >
+            <Server size={16} />
+            <span>AWS Architecture</span>
+          </button>
         </nav>
 
         <div className="sidebar-footer">
           <div className="workspace-chip">
             <span className="entry-badge mono">
-              {orgMode && orgSession ? "CUSTOMER ORG" : "DEMO ENV"}
+              {orgMode && orgSession ? "CUSTOMER WORKSPACE" : "DEMO ENVIRONMENT"}
             </span>
             <strong style={{ fontSize: "12.5px" }}>
               {orgMode && orgSession
@@ -645,9 +693,10 @@ export function App() {
             className="btn btn-secondary"
             style={{ width: "100%", fontSize: "12px" }}
             onClick={() => setActiveTab("onboarding")}
+            title="Manage organisation workspace"
           >
             <Building2 size={14} />
-            {orgSession ? "Manage Org" : "Set Up Organisation"}
+            {!sidebarCollapsed ? (orgSession ? "Manage Org" : "Set Up Organisation") : null}
           </button>
         </div>
       </aside>
@@ -656,12 +705,25 @@ export function App() {
       <header className="topbar hud-corners">
         <div className="topbar-context">
           <span className="entry-badge mono">
-            {orgMode && orgSession ? orgSession.org.org_id : "DEMO MODE · SEED 42"}
+            {orgMode && orgSession ? orgSession.org.org_id : "DEMO ENVIRONMENT · SEED 42"}
           </span>
           <span className="card-meta">
             {orgMode && orgSession
               ? `${orgSession.org.company_name} — Isolated Customer Workspace`
-              : "Predictive Cold-Chain Rescue Operations"}
+              : "Cold-Chain Rescue Intelligence Platform"}
+          </span>
+          <span
+            className="mono"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px",
+              fontSize: "11px",
+              color: rescueQueueCount > 0 ? "var(--amber-fg)" : "var(--green-fg)",
+            }}
+            title={`${rescueQueueCount} active risk alerts`}
+          >
+            <Bell size={13} /> {rescueQueueCount}
           </span>
         </div>
 
@@ -1603,6 +1665,40 @@ export function App() {
             benchmarkReport={benchmarkReport}
             busy={busy}
             onRefreshHealth={refreshHealth}
+          />
+        </main>
+      ) : null}
+
+      {bundle && displayScenario && displayPlan && activeTab === "shipments" ? (
+        <main role="tabpanel">
+          <ShipmentsTableView
+            shipments={sortedShipments}
+            assessmentsById={assessmentsById}
+            assignmentsById={assignmentsById}
+            facilitiesById={facilitiesById}
+            onOpenImport={() => setActiveTab("import")}
+            onOpenOnboarding={() => setActiveTab("onboarding")}
+            onInspectInDispatch={(shipmentId) => {
+              setSelectedShipmentId(shipmentId);
+              setActiveTab("dispatch");
+            }}
+          />
+        </main>
+      ) : null}
+
+      {activeTab === "import" ? (
+        <main role="tabpanel">
+          <CsvImportWizard
+            session={orgSession}
+            onOpenOnboarding={() => setActiveTab("onboarding")}
+            onImported={async () => {
+              if (orgSession) {
+                setNotice({
+                  type: "info",
+                  text: "Shipments imported. Open Org Onboarding -> Activate to recompute Live Dispatch.",
+                });
+              }
+            }}
           />
         </main>
       ) : null}
