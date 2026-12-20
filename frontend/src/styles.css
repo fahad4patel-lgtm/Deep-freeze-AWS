@@ -4,64 +4,64 @@
   box-sizing: border-box;
 }
 
-/* Carbon & Ice neutral operational surfaces */
+/* Frigidus Global — Deep Obsidian Navy, Emerald Mint & Arctic Cyan */
 :root,
 :root[data-theme="carbon"] {
   color-scheme: dark;
-  --bg-page: #101114;
-  --bg-surface: #17191e;
-  --bg-elevated: #21242b;
-  --bg-hover: #272b33;
-  --bg-inset: #121418;
-  --surface-subtle: rgba(255, 255, 255, 0.03);
-  --surface-offline: rgba(239, 91, 91, 0.10);
+  --bg-page: #050d17;
+  --bg-surface: #0a1726;
+  --bg-elevated: #0f2136;
+  --bg-hover: #142b44;
+  --bg-inset: #07121f;
+  --surface-subtle: rgba(0, 210, 255, 0.04);
+  --surface-offline: rgba(255, 92, 114, 0.12);
 
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.18);
+  --border: rgba(31, 227, 163, 0.16);
+  --border-strong: rgba(0, 210, 255, 0.30);
 
-  --text-main: #f2f4f7;
-  --text-sub: #a3aab5;
-  --text-dim: #7d8592;
+  --text-main: #eefcf9;
+  --text-sub: #95b5c9;
+  --text-dim: #6688a1;
 
-  --accent: #6ea8fe;
-  --accent-hover: #8cb9fe;
-  --accent-text: #061529;
-  --accent-fg: #8cbcff;
-  --accent-soft: rgba(110, 168, 254, 0.10);
-  --accent-border: rgba(110, 168, 254, 0.34);
+  --accent: #1fe3a3;
+  --accent-hover: #4bf2bc;
+  --accent-text: #032118;
+  --accent-fg: #50f2be;
+  --accent-soft: rgba(31, 227, 163, 0.12);
+  --accent-border: rgba(31, 227, 163, 0.40);
 
-  --cyan: var(--accent);
-  --red: #ef5b5b;
-  --red-fg: #ff9494;
-  --red-soft: rgba(239, 91, 91, 0.14);
-  --red-border: rgba(239, 91, 91, 0.38);
-  --amber: #e5a93b;
-  --amber-fg: #f5c462;
-  --amber-soft: rgba(229, 169, 59, 0.14);
-  --green: #38c982;
-  --green-fg: #5ce09e;
-  --green-soft: rgba(56, 201, 130, 0.14);
-  --green-text: #041d11;
+  --cyan: #00d2ff;
+  --red: #ff5c72;
+  --red-fg: #ff99a7;
+  --red-soft: rgba(255, 92, 114, 0.15);
+  --red-border: rgba(255, 92, 114, 0.42);
+  --amber: #f5b841;
+  --amber-fg: #ffd070;
+  --amber-soft: rgba(245, 184, 65, 0.15);
+  --green: #1fe3a3;
+  --green-fg: #66f7c8;
+  --green-soft: rgba(31, 227, 163, 0.14);
+  --green-text: #032118;
 
-  --notice-bg: rgba(110, 168, 254, 0.10);
-  --notice-border: rgba(110, 168, 254, 0.28);
-  --notice-fg: #dbeafe;
-  --notice-error-bg: rgba(239, 91, 91, 0.14);
-  --notice-error-border: rgba(239, 91, 91, 0.38);
-  --notice-error-fg: #ffc4c4;
+  --notice-bg: rgba(0, 210, 255, 0.10);
+  --notice-border: rgba(0, 210, 255, 0.32);
+  --notice-fg: #d6f7ff;
+  --notice-error-bg: rgba(255, 92, 114, 0.15);
+  --notice-error-border: rgba(255, 92, 114, 0.42);
+  --notice-error-fg: #ffd0d7;
 
-  --bay-empty: rgba(255, 255, 255, 0.09);
-  --bay-occupied: #4b5260;
+  --bay-empty: rgba(0, 210, 255, 0.10);
+  --bay-occupied: #2f4f6b;
 
-  --map-bg: #111317;
-  --map-grid: rgba(255, 255, 255, 0.04);
-  --map-ring: rgba(255, 255, 255, 0.06);
-  --map-node-bg: #15181e;
-  --map-label-bg: rgba(17, 19, 23, 0.94);
-  --map-offline-bg: #291214;
-  --chart-bg: #111317;
-  --chart-hist: #c4cbd6;
-  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --map-bg: #071320;
+  --map-grid: rgba(0, 210, 255, 0.06);
+  --map-ring: rgba(31, 227, 163, 0.10);
+  --map-node-bg: #0b1c2e;
+  --map-label-bg: rgba(7, 19, 32, 0.94);
+  --map-offline-bg: #2a1019;
+  --chart-bg: #071320;
+  --chart-hist: #00d2ff;
+  --scrollbar-thumb: rgba(31, 227, 163, 0.25);
 }
 
 html {
@@ -73,10 +73,11 @@ body {
   min-height: 100vh;
   background-color: var(--bg-page);
   background-image:
-    radial-gradient(ellipse 80% 42% at 50% -10%, rgba(110, 168, 254, 0.09), transparent 70%),
-    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-  background-size: 100% 100%, 36px 36px, 36px 36px;
+    radial-gradient(ellipse 75% 45% at 15% -5%, rgba(31, 227, 163, 0.13), transparent 65%),
+    radial-gradient(ellipse 65% 45% at 85% 0%, rgba(0, 210, 255, 0.12), transparent 68%),
+    linear-gradient(to right, rgba(0, 210, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 210, 255, 0.032) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 34px 34px, 34px 34px;
   font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   line-height: 1.45;
   color: var(--text-main);
@@ -122,9 +123,9 @@ body {
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: linear-gradient(155deg, rgba(110, 168, 254, 0.16), rgba(16, 22, 34, 0.92));
-  border: 1px solid var(--accent-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: linear-gradient(155deg, rgba(31, 227, 163, 0.20), rgba(0, 210, 255, 0.10) 55%, rgba(7, 19, 32, 0.96));
+  border: 1px solid rgba(31, 227, 163, 0.50);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 16px rgba(31, 227, 163, 0.18);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -1591,8 +1592,9 @@ dialog.brief-dialog::backdrop {
   top: 0;
   height: 100vh;
   padding: 18px 14px;
-  background: rgba(13, 17, 25, 0.96);
-  border-right: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(8, 22, 36, 0.98), rgba(6, 15, 26, 0.98));
+  border-right: 1px solid rgba(31, 227, 163, 0.24);
+  box-shadow: 6px 0 32px rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1629,9 +1631,9 @@ dialog.brief-dialog::backdrop {
 
 .sidebar-link[aria-selected="true"] {
   color: var(--accent-fg);
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: linear-gradient(90deg, rgba(31, 227, 163, 0.20), rgba(0, 210, 255, 0.08));
+  border-color: rgba(31, 227, 163, 0.45);
+  box-shadow: inset 3px 0 0 #1fe3a3, 0 0 18px rgba(31, 227, 163, 0.14);
 }
 
 .sidebar-divider {

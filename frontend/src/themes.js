@@ -1,15 +1,15 @@
 export const THEMES = {
   carbon: {
     id: "carbon",
-    name: "Carbon & Ice",
+    name: "Frigidus Emerald & Cyan",
     mode: "dark",
-    accent: "#6EA8FE",
-    accentBright: "#8CBCFF",
-    red: "#EF5B5B",
-    redSoft: "#FF9191",
-    amber: "#E5A93B",
-    green: "#38C982",
-    beacon: "#F2F4F7",
+    accent: "#1FE3A3",
+    accentBright: "#00D2FF",
+    red: "#FF5C72",
+    redSoft: "#FF92A1",
+    amber: "#F5B841",
+    green: "#1FE3A3",
+    beacon: "#E8FFF7",
   },
 };
 
