@@ -513,10 +513,7 @@ export function App() {
             <DeepfreezeLogo size={26} />
           </div>
           <div>
-            <div className="brand-row">
-              <h1 className="brand-title">DEEPFREEZE</h1>
-              <span className="brand-telemetry-tag mono">AI COMMAND</span>
-            </div>
+            <h1 className="brand-title">DEEPFREEZE</h1>
             <p className="brand-sub">Predictive Cold-Chain Rescue Operations</p>
           </div>
         </div>
