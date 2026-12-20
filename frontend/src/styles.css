@@ -2018,3 +2018,200 @@ dialog.brief-dialog::backdrop {
     grid-template-columns: 1fr;
   }
 }
+
+/* Frigidus Global Radial Thermal Gauges & Sparkline Telemetry Strip */
+.frigidus-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gauge-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.radial-gauge-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: linear-gradient(155deg, rgba(16, 28, 38, 0.92), var(--bg-surface));
+  color: var(--text-main);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.radial-gauge-card:hover {
+  border-color: rgba(43, 227, 168, 0.45);
+}
+
+.radial-gauge-card.selected {
+  border-color: #2be3a8;
+  box-shadow: 0 0 0 1px rgba(43, 227, 168, 0.25), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.radial-svg {
+  flex-shrink: 0;
+}
+
+.radial-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.frigidus-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.spark-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(16, 26, 36, 0.85), var(--bg-surface));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.spark-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-sub);
+}
+
+.spark-value {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.spark-value strong {
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.spark-svg {
+  width: 100%;
+  height: 36px;
+}
+
+.alerts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.alert-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-sub);
+}
+
+.alert-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Meridian Warehouse KPIs, Search Bar & Progress Bars */
+.meridian-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.meridian-kpi {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.meridian-kpi small {
+  display: block;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+.meridian-kpi strong {
+  display: block;
+  font-size: 22px;
+  line-height: 1.15;
+}
+
+.meridian-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.meridian-search-bar input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.meridian-search-bar input:focus {
+  outline: none;
+}
+
+.meridian-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.util-bar-track {
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.util-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 240ms ease;
+}
+
+@media (max-width: 1120px) {
+  .gauge-row,
+  .frigidus-kpi-row,
+  .meridian-kpi-row,
+  .meridian-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .gauge-row,
+  .frigidus-kpi-row,
+  .meridian-kpi-row,
+  .meridian-grid {
+    grid-template-columns: 1fr;
+  }
+}

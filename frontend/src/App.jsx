@@ -33,6 +33,7 @@ import {
 } from "./components/OperatorGuideModal";
 import { OrgOnboardingView } from "./components/OrgOnboardingView";
 import { RescueMap } from "./components/RescueMap";
+import { ThermalGaugeStrip } from "./components/ThermalGaugeStrip";
 import { TrajectoryChart } from "./components/TrajectoryChart";
 import { DEFAULT_THEME_ID, THEMES } from "./themes";
 
@@ -842,6 +843,15 @@ export function App() {
               </div>
             </div>
           </section>
+
+          <ThermalGaugeStrip
+            shipments={sortedShipments}
+            assessmentsById={assessmentsById}
+            assignmentsById={assignmentsById}
+            selectedShipmentId={selectedShipmentId}
+            onSelectShipment={setSelectedShipmentId}
+            decisionHistory={bundle.decision_history || []}
+          />
 
           <main className="dispatch-grid" role="tabpanel">
             {/* Left Column: Shipment Queue */}

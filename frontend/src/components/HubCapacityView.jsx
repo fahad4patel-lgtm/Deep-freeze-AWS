@@ -1,4 +1,5 @@
-import { Activity, AlertTriangle, Minus, Plus, RotateCcw, Server, ZapOff } from "lucide-react";
+import { useState } from "react";
+import { Activity, AlertTriangle, Minus, Plus, RotateCcw, Search, Server, Warehouse, ZapOff } from "lucide-react";
 
 function formatCargoType(cargoType) {
   return cargoType
@@ -34,6 +35,7 @@ export function HubCapacityView({
   onAdjustCapacity,
   onSelectShipment,
 }) {
+  const [searchQuery, setSearchQuery] = useState("");
   const assignmentsByFacility = {};
   for (const assignment of assignments) {
     if (assignment.action === "RESCUE" && assignment.primary_facility_id) {
@@ -44,10 +46,78 @@ export function HubCapacityView({
     }
   }
 
+  const totalBays = facilities.reduce((acc, f) => acc + f.total_capacity, 0);
+  const totalOccupied = facilities.reduce(
+    (acc, f) => acc + (f.operational ? f.occupied_capacity : f.total_capacity),
+    0
+  );
+  const totalIncoming = Object.values(assignmentsByFacility).reduce(
+    (acc, list) => acc + list.length,
+    0
+  );
+  const offlineCount = facilities.filter((f) => !f.operational).length;
+  const utilizationPct = totalBays > 0 ? Math.round(((totalOccupied + totalIncoming) / totalBays) * 100) : 0;
+
+  const filteredFacilities = facilities.filter((f) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      f.name.toLowerCase().includes(q) ||
+      f.facility_id.toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-      <div className="hub-grid">
-        {facilities.map((facility) => {
+      {/* Meridian-inspired summary KPI strip */}
+      <div className="meridian-kpi-row">
+        <div className="meridian-kpi">
+          <Warehouse size={18} color="var(--accent)" />
+          <div>
+            <small>Total Rescue Bays</small>
+            <strong className="mono">{totalBays}</strong>
+          </div>
+        </div>
+        <div className="meridian-kpi">
+          <Activity size={18} color="#2be3a8" />
+          <div>
+            <small>Overall Utilization</small>
+            <strong className="mono">{Math.min(100, utilizationPct)}%</strong>
+          </div>
+        </div>
+        <div className="meridian-kpi">
+          <Server size={18} color="var(--accent-fg)" />
+          <div>
+            <small>Inbound Rescues</small>
+            <strong className="mono">{totalIncoming}</strong>
+          </div>
+        </div>
+        <div className="meridian-kpi">
+          <AlertTriangle size={18} color={offlineCount ? "var(--red-fg)" : "#2be3a8"} />
+          <div>
+            <small>Offline Alerts</small>
+            <strong className="mono">{offlineCount}</strong>
+          </div>
+        </div>
+      </div>
+
+      {/* Search bar */}
+      <div className="meridian-search-bar">
+        <Search size={15} color="var(--text-dim)" />
+        <input
+          type="search"
+          placeholder="Search facilities by name or ID..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          aria-label="Search facilities"
+        />
+        <span className="card-meta mono">
+          {filteredFacilities.length} / {facilities.length} facilities
+        </span>
+      </div>
+
+      <div className="hub-grid meridian-grid">
+        {filteredFacilities.map((facility) => {
           const incoming = assignmentsByFacility[facility.facility_id] || [];
           const slots = buildBaySlots(facility, incoming.length);
           const remainingFree = facility.operational
@@ -56,6 +126,17 @@ export function HubCapacityView({
                 facility.total_capacity - facility.occupied_capacity - incoming.length
               )
             : 0;
+          const usedPct = facility.total_capacity
+            ? Math.min(
+                100,
+                Math.round(((facility.occupied_capacity + incoming.length) / facility.total_capacity) * 100)
+              )
+            : 100;
+          const barColor = !facility.operational || usedPct >= 85
+            ? "var(--red)"
+            : usedPct >= 70
+            ? "var(--amber)"
+            : "#2be3a8";
 
           return (
             <section
@@ -110,8 +191,14 @@ export function HubCapacityView({
                     {incoming.length} incoming)
                   </span>
                   <span className="mono" style={{ color: "var(--text-main)", fontWeight: 600 }}>
-                    {remainingFree} open / {facility.total_capacity}
+                    {remainingFree} open / {facility.total_capacity} ({usedPct}%)
                   </span>
+                </div>
+                <div className="util-bar-track" style={{ marginBottom: "8px" }}>
+                  <div
+                    className="util-bar-fill"
+                    style={{ width: `${usedPct}%`, background: barColor }}
+                  />
                 </div>
                 <div className="bay-row" aria-label={`Bay allocation for ${facility.name}`}>
                   {slots.map((status, index) => (
