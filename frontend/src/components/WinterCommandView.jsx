@@ -163,6 +163,152 @@ export function WinterCommandView() {
 
       {error ? <div className="notice-bar error">{error}</div> : null}
 
+      <section
+        className="card"
+        aria-label="Products affected by winter"
+        style={{ padding: "12px 14px", gap: "10px" }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "10px",
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <Package size={15} color="var(--accent)" />
+            <strong style={{ fontSize: "13px" }}>
+              Products Affected by Winter ({commodities.length} profiles · 9 categories)
+            </strong>
+            <span className="card-meta" style={{ fontSize: "11px" }}>
+              Illustrative cold limits · click any product to open full catalog
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ fontSize: "11.5px", padding: "5px 10px" }}
+            onClick={() => setActiveSubTab("catalog")}
+          >
+            View All / Add Custom
+          </button>
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            gap: "8px",
+            overflowX: "auto",
+            paddingBottom: "4px",
+          }}
+        >
+          {commodities.map((c) => {
+            const isChillOnly = c.chilling_threshold_c !== null && c.chilling_threshold_c > 0 && !c.requires_freezing_for_damage;
+            const badgeColor = isChillOnly ? "var(--amber-fg)" : "var(--accent-fg)";
+            const mechanism = (c.damage_mechanisms || [])[0]?.replaceAll("_", " ") || "COLD DAMAGE";
+            return (
+              <button
+                key={c.product_id}
+                type="button"
+                onClick={() => setActiveSubTab("catalog")}
+                style={{
+                  minWidth: "184px",
+                  maxWidth: "210px",
+                  flex: "0 0 auto",
+                  textAlign: "left",
+                  padding: "9px 11px",
+                  borderRadius: "8px",
+                  border: "1px solid var(--border)",
+                  background: "var(--surface-2, var(--bg-soft))",
+                  color: "var(--text)",
+                  cursor: "pointer",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "4px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "6px",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "10px",
+                      fontWeight: 600,
+                      letterSpacing: "0.04em",
+                      textTransform: "uppercase",
+                      color: "var(--text-sub)",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {(CATEGORY_LABELS[c.category] || c.category).split("&")[0].trim()}
+                  </span>
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: "10.5px",
+                      fontWeight: 700,
+                      color: badgeColor,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    &lt;{c.min_safe_temp_c}°C
+                  </span>
+                </div>
+                <strong
+                  style={{
+                    fontSize: "12.5px",
+                    lineHeight: 1.25,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {c.product_name}
+                </strong>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "6px",
+                    fontSize: "10.5px",
+                    color: "var(--accent-pink)",
+                  }}
+                >
+                  <span
+                    style={{
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {mechanism}
+                  </span>
+                  {c.chilling_threshold_c !== null && c.chilling_threshold_c > 0 ? (
+                    <span className="mono" style={{ color: "var(--amber-fg)", flexShrink: 0 }}>
+                      Chill {c.chilling_threshold_c}°C
+                    </span>
+                  ) : c.critical_freezing_threshold_c !== null ? (
+                    <span className="mono" style={{ color: "var(--red-fg)", flexShrink: 0 }}>
+                      Freeze {c.critical_freezing_threshold_c}°C
+                    </span>
+                  ) : null}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {activeSubTab === "command" ? (
         <>
           <div className="meridian-kpi-row">
